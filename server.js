@@ -247,7 +247,8 @@ function openVoidGate(mob) {
   broadcast({ t: 'chat', name: '', text: 'おかかっぱが倒された。遺跡に虚空への門が開いた' });
 }
 // ---------- ベッドウォーズ ----------
-// 1試合ずつ。2チーム（各最大4人）。待機 → 秒読み10秒 → 試合 → 決着（8秒後に次の待機へ）
+// 1試合ずつ。2チーム（各最大4人）。待機 → 秒読み5秒 → 試合 → 決着（8秒後に次の待機へ）
+// 待機中: 一番先に入っている人がホスト。ほかの全員が R で準備完了にした後、ホストが G を押すと秒読みが始まる
 const BW_DIM = 3, BW_BED = [[-47, 31, 0], [47, 31, 0]];
 // ベッドウォーズのマップ（サーバーの arenaBlock と同じ式。変える時は両方）。島の地面はすべて y=30
 // 赤の基地 x=-42・青の基地 x=+42、真ん中の島、z=±24 にダイヤの島、上空 y=50 に待合室
@@ -274,6 +275,8 @@ function arenaBlock(x, y, z) {
 
 const bw = { st: 'wait', cd: 0, beds: [true, true], win: -1 };
 const bwPlayers = () => [...players.values()].filter(q => q.bw);
+const bwHost = () => { let h = null; for (const q of bwPlayers()) if (!h || q.id < h.id) h = q; return h; };   // 一番先に入った人
+const bwAllReady = () => { const ps = bwPlayers(), h = bwHost(); return ps.length >= 2 && ps.every(q => q === h || q.bw.ready); };
 const BW_GENS = [];   // 資源の湧く所: [アイテム, x, z, 何秒ごと, 近くに置いておける上限]
 for (const s of [-1, 1]) BW_GENS.push({ b: 102, x: 38 * s + 0.5, z: 0.5, every: 1.5, cap: 48 }, { b: 103, x: 38 * s + 0.5, z: 0.5, every: 8, cap: 16 }, { b: 104, x: 0.5, z: 24 * s + 0.5, every: 30, cap: 4 });
 BW_GENS.push({ b: 153, x: 0.5, z: 0.5, every: 60, cap: 2 });
@@ -281,7 +284,8 @@ for (const g of BW_GENS) g.acc = 0;
 function bwSend() {   // 試合の状態を参加者に配る
   const ps = bwPlayers(), alive = [0, 0], total = [0, 0];
   for (const q of ps) if (q.bw.team >= 0) { total[q.bw.team]++; if (!q.bw.out) alive[q.bw.team]++; }
-  const o = JSON.stringify({ t: 'bw', st: bw.st, cd: bw.cd, beds: bw.beds, win: bw.win, n: ps.length, alive, total, roster: ps.map(q => [q.id, q.bw.team, q.bw.out ? 1 : 0]) });
+  const h = bwHost();
+  const o = JSON.stringify({ t: 'bw', st: bw.st, cd: bw.cd, beds: bw.beds, win: bw.win, n: ps.length, alive, total, host: h ? h.id : 0, roster: ps.map(q => [q.id, q.bw.team, q.bw.out ? 1 : 0, q.bw.ready ? 1 : 0, q.name]) });
   for (const q of ps) if (q.ws.readyState === 1) q.ws.send(o);
 }
 function bwReset() {   // 試合場をまっさらに戻す（置かれたブロック・落ちている物・チェスト・かまど）
@@ -330,8 +334,7 @@ function bwEditOK(p, x, y, z, b, cur) {
 setInterval(() => {   // 試合の進行（0.5秒ごと）
   const ps = bwPlayers();
   bw.half = !bw.half;
-  if (bw.st === 'wait') { if (ps.length >= 2) { bw.st = 'count'; bw.cd = 10; } }
-  else if (bw.st === 'count') { if (ps.length < 2) bw.st = 'wait'; else if (bw.half && --bw.cd <= 0) bwStart(); }
+  if (bw.st === 'count') { if (!bwAllReady()) bw.st = 'wait'; else if (bw.half && --bw.cd <= 0) bwStart(); }   // 秒読み中に誰かが準備を取り消した・新しく来た → 待機に戻す
   else if (bw.st === 'play') {
     curDim = BW_DIM;
     for (const g of BW_GENS) {   // 資源を湧かせる（近くに上限以上たまっていたら止める）
@@ -345,7 +348,7 @@ setInterval(() => {   // 試合の進行（0.5秒ごと）
     bwCheckWin();
   } else if (bw.st === 'end' && bw.half && --bw.cd <= 0) {
     bw.st = 'wait'; bw.win = -1;
-    for (const q of ps) { q.bw.team = -1; q.bw.out = false; }
+    for (const q of ps) { q.bw.team = -1; q.bw.out = false; q.bw.ready = false; }
     bwReset();
     for (const q of ps) sendTo(q.ws, { t: 'bwlobby' });
   }
@@ -599,6 +602,17 @@ const handlers = {
     broadcast({ t: 'pdim', id: p.id, dim: p.dim }, p.ws);
     sendTo(p.ws, { t: 'dim', ...dimState(p) });
   },
+  bwready(p, m) {   // 準備完了の切り替え（待機中だけ）
+    if (!p.bw || (bw.st !== 'wait' && bw.st !== 'count')) return;
+    p.bw.ready = !!m.v; bwSend();
+  },
+  bwgo(p) {   // ホストが開始を押した: ほかの全員が準備完了なら秒読み
+    if (!p.bw || bw.st !== 'wait') return;
+    if (bwHost() !== p) { sendTo(p.ws, { t: 'bwmsg', text: '開始できるのはホストだけ' }); return; }
+    if (bwPlayers().length < 2) { sendTo(p.ws, { t: 'bwmsg', text: '2人以上いないと始められない' }); return; }
+    if (!bwAllReady()) { sendTo(p.ws, { t: 'bwmsg', text: 'まだ準備ができていない人がいる' }); return; }
+    bw.st = 'count'; bw.cd = 5; bwSend();
+  },
   bwdie(p, m) {   // ベッドウォーズで倒れた: ベッドがあれば5秒後に復活、無ければ脱落
     if (!p.bw) return;
     const cause = clean(m.cause, 20);
@@ -639,7 +653,7 @@ const handlers = {
 const RATE = {
   pos: [20, 40], mobs: [20, 40], set: [60, 120], pick: [30, 60], rest: [10, 30], drop: [10, 40],
   hit: [8, 16], mhit: [8, 16], mattack: [10, 20], spawn: [2, 10], died: [1, 3],
-  dim: [1, 3], sets: [10, 30], sleep: [2, 6], shear: [4, 8], shoot: [8, 16], boom: [4, 12], fuse: [8, 20], copen: [4, 8], cput: [30, 60], cclose: [4, 8], bwdie: [2, 4], fopen: [4, 8], fput: [30, 60], fclose: [4, 8],
+  dim: [1, 3], sets: [10, 30], sleep: [2, 6], shear: [4, 8], shoot: [8, 16], boom: [4, 12], fuse: [8, 20], copen: [4, 8], cput: [30, 60], cclose: [4, 8], bwdie: [2, 4], bwready: [4, 8], bwgo: [2, 4], fopen: [4, 8], fput: [30, 60], fclose: [4, 8],
 };
 const DEFAULT_RATE = [30, 60];
 const WORLD_LIMIT = 500000;   // これより遠い座標のブロック変更は受け付けない（クライアントのチャンク番号が壊れる範囲）
@@ -690,7 +704,7 @@ wss.on('connection', ws => {
       if (m.t !== 'join') return;
       const cid = clean(m.cid, 40), base = clean(m.name, 16) || 'プレイヤー';
       p = { id: nextPlayer++, name: admit(base, cid), base, cid, x: 0, y: -100, z: 0, yaw: 0, pitch: 0, sn: 0, eq: '0000', sleep: false, dim: 0, ws, moved: false };
-      if (m.mode === 'bw') { p.dim = BW_DIM; p.bw = { team: -1, out: false }; }   // ベッドウォーズで入った: 試合場の待合室へ
+      if (m.mode === 'bw') { p.dim = BW_DIM; p.bw = { team: -1, out: false, ready: false }; }   // ベッドウォーズで入った: 試合場の待合室へ
       sendTo(ws, { t: 'init', id: p.id, seed, tod, ...dimState(p) });
       players.set(p.id, p);
       broadcast({ t: 'join', id: p.id, name: p.name, dim: p.dim }, ws);

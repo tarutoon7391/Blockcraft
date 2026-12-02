@@ -2660,7 +2660,7 @@ for (const text of ['ツールは板材を 丸石・鉄インゴット・金イ�
   'ブロック（鉄・金・ダイヤ・石炭）は、1個置くと9個に戻せる。',
   'かまど追加分: 砂→ガラス / 粘土→レンガ / じゃがいも→焼きじゃがいも。苗木とリンゴは葉を壊すと時々落ちる。羊毛は羊から。',
   '弓: 矢を持って右クリック長押しで引き、離すと撃つ。糸はクモ、骨と矢はスケルトン、羽は鶏から。骨粉は作物と苗木を一気に育てる。',
-  'ベッドウォーズ: スタート画面の「ベッドウォーズ」から入る。2チームに分かれ、相手のベッドを壊して全員倒せば勝ち。ベッドがある間は倒れても5秒で復活。島の鉄ブロック・ダイヤブロック・真ん中の紫のブロックに資源が湧く。商人を右クリックでショップ。置いたブロックしか壊せない。',
+  'ベッドウォーズ: スタート画面の「ベッドウォーズ」から入る。待合室で R を押して準備完了にし、最初に入った人（ホスト）が G で開始する。2チームに分かれ、相手のベッドを壊して全員倒せば勝ち。ベッドがある間は倒れても5秒で復活。島の鉄ブロック・ダイヤブロック・真ん中の紫のブロックに資源が湧く。商人を右クリックでショップ。置いたブロックしか壊せない。',
   '水: バケツで置くと水源になり、横に7マスまで流れ、下が空いていれば落ちる。水源を取ると引いていく。水源2つの間は水源になる（無限水源）。汲めるのは水源だけ。',
   '建材: ハーフ（横3つ）・階段（6個）・塀（2段）・柵・扉・跳ね上げ戸・柵の門・はしご・板ガラス・鉄格子。扉などは右クリックで開け閉め（何か持っていても開く。置きたい時はスニーク）。ハーフと階段の半段は歩くだけで登れる。',
   'かまど: 中身はかまどに残り、閉じても誰もいなくても焼け続ける。',
@@ -2890,6 +2890,10 @@ addEventListener('keydown', e => {
   if (wantLock && !invOpen && e.code !== 'Escape' && document.pointerLockElement !== canvas) lock();   // 画面を閉じた後、キーを押したら視点操作に戻る
   if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !invOpen) { e.preventDefault(); openChat(); return; }
   if (shopOpen) { if (e.code === 'KeyE' || e.code === 'Escape') closeShop(); return; }
+  if (bwMode && bwState && (bwState.st === 'wait' || bwState.st === 'count') && !invOpen) {   // 待合室: R で準備完了の切り替え、ホストは G で開始
+    if (e.code === 'KeyR') { const me = bwState.roster.find(r => r[0] === myId); send({ t: 'bwready', v: !(me && me[3]) }); return; }
+    if (e.code === 'KeyG') { send({ t: 'bwgo' }); return; }
+  }
   if (e.code === 'KeyE') { invOpen ? closeInv() : openInv(); return; }
   if (e.code === 'Escape' && invOpen) { closeInv(); return; }
   if (invOpen) return;
@@ -3057,8 +3061,14 @@ function updateBw() {
   const s = bwState;
   if (!s) { el.textContent = 'ベッドウォーズ\n接続中…'; return; }
   let t = 'ベッドウォーズ\n';
-  if (s.st === 'wait') t += `待機中 ${s.n}/8人（2人そろうと始まる）`;
-  else if (s.st === 'count') t += `まもなく開始 ${s.cd}`;
+  if (s.st === 'wait' || s.st === 'count') {   // 待合室: 参加者と準備の状態
+    t += s.st === 'count' ? `まもなく開始 ${s.cd}\n` : `待機中 ${s.n}/8人\n`;
+    for (const r of s.roster) t += `${r[0] === s.host ? '★' : r[3] ? '✓' : '・'} ${r[4]}${r[0] === myId ? '（あなた）' : ''}\n`;
+    const others2 = s.roster.filter(r => r[0] !== s.host), ready = others2.every(r => r[3]);
+    if (s.st === 'wait') t += s.host === myId
+      ? (s.n < 2 ? 'あなたがホスト。ほかの人を待っている' : ready ? 'G で開始！' : 'あなたがホスト。全員の準備ができたら G で開始')
+      : (s.roster.find(r => r[0] === myId) || [])[3] ? '準備完了（R で取り消し）。ホストの開始を待っている' : 'R で準備完了';
+  }
   else {
     if (bwTeam >= 0) t += `あなた: ${BW_TEAM_NAME[bwTeam]}チーム\n`; else t += '観戦中\n';
     for (let k = 0; k < 2; k++) t += `${BW_TEAM_NAME[k]}  ベッド${s.beds[k] ? '○' : '×'}  生存 ${s.alive[k]}/${s.total[k]}\n`;
@@ -3194,7 +3204,7 @@ const NET = {
     if (!bwMode) { loadLocal(); setInterval(saveLocal, 5000); }   // ベッドウォーズの持ち物は保存しない
     refreshUI();
     online = true; started = true; startEl.style.display = 'none';
-    addChat('', bwMode ? 'ベッドウォーズに参加した。2人そろうと試合が始まる（Enter でチャット）' : 'ワールドに参加した（Enter でチャット）');
+    addChat('', bwMode ? 'ベッドウォーズに参加した。R で準備完了、最初に入った人（ホスト）が G で開始（Enter でチャット）' : 'ワールドに参加した（Enter でチャット）');
     requestAnimationFrame(frame);
   },
   join(m) { addOther({ ...m, x: 0, y: -100, z: 0 }); addChat('', `${m.name} が参加した`); },
@@ -3291,6 +3301,7 @@ const NET = {
     toast(`試合開始！ あなたは${BW_TEAM_NAME[bwTeam]}チーム。相手のベッドを壊そう`);
   },
   bwres(m) { bwRespawnAt = performance.now() + m.wait * 1000; },
+  bwmsg(m) { toast(m.text); },
   bwout() { bwOut = true; bwRespawnAt = 0; toast('ベッドが無いので脱落した。待合室で観戦しよう'); },
   bwlobby() { bwTeam = -1; bwOut = false; bwRespawnAt = 0; bwClear(false); bwGo(BW_LOBBY); },
 };
