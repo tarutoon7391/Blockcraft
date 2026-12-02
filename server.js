@@ -89,11 +89,11 @@ try {
   console.log(`新しいワールドを作成: seed=${seed}`);
   dirty = true;
 }
-function save() {
+function save() {   // 試合場（キーが 3: の変更）は保存しない
   if (!dirty) return;
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(FILE + '.tmp', JSON.stringify({ seed, tod, edits: Object.fromEntries(edits), chests: Object.fromEntries([...chests].map(([k, c]) => [k, c.slots])), cleared: [...cleared], furnaces: Object.fromEntries([...furnaces].map(([k, f]) => [k, { slots: f.slots, burn: f.burn, prog: f.prog }])) }));
+    fs.writeFileSync(FILE + '.tmp', JSON.stringify({ seed, tod, edits: Object.fromEntries([...edits].filter(([k]) => !k.startsWith('3:'))), chests: Object.fromEntries([...chests].map(([k, c]) => [k, c.slots])), cleared: [...cleared], furnaces: Object.fromEntries([...furnaces].map(([k, f]) => [k, { slots: f.slots, burn: f.burn, prog: f.prog }])) }));
     fs.renameSync(FILE + '.tmp', FILE);   // 書き込み途中で落ちても壊れないよう、別名で書いてから差し替える
     dirty = false;
   } catch (e) { console.error('保存失敗:', e.message); }
@@ -182,7 +182,7 @@ const sendTo = (ws, o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o));
 // ---------- 世界（ディメンション） ----------
 // 0=地上、1・2=別世界。プレイヤー・モブ・落ちているアイテムは「今いる世界」を持ち、同じ世界の人にだけ見える。
 // ブロックの変更は1つの表にまとめて持ち、別世界の分はキーの頭に「1:」「2:」を付けて区別する（地上は今まで通りのキー）。
-const DIM_COUNT = 3;
+const DIM_COUNT = 4;   // 3=ベッドウォーズの試合場（保存しない）
 let curDim = 0;   // 今処理している世界（メッセージを受けた人の世界。タイマー処理では対象ごとに切り替える）
 const kOf = (x, y, z) => (curDim ? curDim + ':' : '') + x + ',' + y + ',' + z;
 function pk(key) {   // キー → { d: 世界, x, y, z }
@@ -246,6 +246,111 @@ function openVoidGate(mob) {
   curDim = keep;
   broadcast({ t: 'chat', name: '', text: 'おかかっぱが倒された。遺跡に虚空への門が開いた' });
 }
+// ---------- ベッドウォーズ ----------
+// 1試合ずつ。2チーム（各最大4人）。待機 → 秒読み10秒 → 試合 → 決着（8秒後に次の待機へ）
+const BW_DIM = 3, BW_BED = [[-47, 31, 0], [47, 31, 0]];
+// ベッドウォーズのマップ（サーバーの arenaBlock と同じ式。変える時は両方）。島の地面はすべて y=30
+// 赤の基地 x=-42・青の基地 x=+42、真ん中の島、z=±24 にダイヤの島、上空 y=50 に待合室
+function arenaBlock(x, y, z) {
+  if (y >= 50 && y <= 52 && Math.abs(x) <= 5 && Math.abs(z) <= 5) return y === 50 || Math.abs(x) === 5 || Math.abs(z) === 5 ? 41 : 0;   // 待合室（ガラス）
+  if (y > 31 || y < 20) return 0;
+  const isl = (cx, cz, r, top) => {
+    const d = Math.hypot(x - cx, z - cz);
+    if (d > r + 0.3 || y > 30) return -1;
+    const depth = Math.floor((r - d) * 0.9) + 1;
+    return y < 30 - depth ? -1 : y === 30 ? top : y >= 28 ? 2 : 3;
+  };
+  for (const s of [-1, 1]) {
+    if (y === 31 && x === 47 * s && z === 0) return 35;   // ベッド
+    let b = isl(42 * s, 0, 7, 1);   // 基地
+    if (b >= 0) return y === 30 && x === 38 * s && z === 0 ? 36 : b;   // 鉄ブロックの所に鉄と金が湧く
+    b = isl(0, 24 * s, 4, 78);      // ダイヤの島
+    if (b >= 0) return y === 30 && x === 0 && z === 24 * s ? 38 : b;
+  }
+  const b = isl(0, 0, 8, 78);       // 真ん中の島（虚晶が湧く）
+  if (b >= 0) return y === 30 && x === 0 && z === 0 ? 71 : b;
+  return 0;
+}
+
+const bw = { st: 'wait', cd: 0, beds: [true, true], win: -1 };
+const bwPlayers = () => [...players.values()].filter(q => q.bw);
+const BW_GENS = [];   // 資源の湧く所: [アイテム, x, z, 何秒ごと, 近くに置いておける上限]
+for (const s of [-1, 1]) BW_GENS.push({ b: 102, x: 38 * s + 0.5, z: 0.5, every: 1.5, cap: 48 }, { b: 103, x: 38 * s + 0.5, z: 0.5, every: 8, cap: 16 }, { b: 104, x: 0.5, z: 24 * s + 0.5, every: 30, cap: 4 });
+BW_GENS.push({ b: 153, x: 0.5, z: 0.5, every: 60, cap: 2 });
+for (const g of BW_GENS) g.acc = 0;
+function bwSend() {   // 試合の状態を参加者に配る
+  const ps = bwPlayers(), alive = [0, 0], total = [0, 0];
+  for (const q of ps) if (q.bw.team >= 0) { total[q.bw.team]++; if (!q.bw.out) alive[q.bw.team]++; }
+  const o = JSON.stringify({ t: 'bw', st: bw.st, cd: bw.cd, beds: bw.beds, win: bw.win, n: ps.length, alive, total, roster: ps.map(q => [q.id, q.bw.team, q.bw.out ? 1 : 0]) });
+  for (const q of ps) if (q.ws.readyState === 1) q.ws.send(o);
+}
+function bwReset() {   // 試合場をまっさらに戻す（置かれたブロック・落ちている物・チェスト・かまど）
+  for (const k of [...edits.keys()]) if (k.startsWith('3:')) edits.delete(k);
+  for (const [id, it] of items) if (it.dim === BW_DIM) items.delete(id);
+  for (const k of [...chests.keys()]) if (k.startsWith('3:')) chests.delete(k);
+  for (const k of [...furnaces.keys()]) if (k.startsWith('3:')) furnaces.delete(k);
+  for (const g of BW_GENS) g.acc = 0;
+  curDim = BW_DIM;
+  for (const q of bwPlayers()) sendTo(q.ws, { t: 'dim', ...dimState(q) });
+}
+function bwStart() {
+  bwReset();
+  const ps = bwPlayers().sort(() => Math.random() - 0.5);
+  ps.forEach((q, i) => { q.bw.team = i < 8 ? i % 2 : -1; q.bw.out = i >= 8; });   // 9人目からは観戦
+  bw.st = 'play'; bw.beds = [true, true]; bw.win = -1;
+  for (const q of ps) if (q.bw.team >= 0) sendTo(q.ws, { t: 'bwstart', team: q.bw.team });
+  curDim = BW_DIM; bDim({ t: 'chat', name: '', text: 'ベッドウォーズ開始！ 相手のベッドを壊して全員倒せば勝ち' });
+}
+function bwCheckWin() {
+  if (bw.st !== 'play') return;
+  const alive = [0, 0];
+  for (const q of bwPlayers()) if (q.bw.team >= 0 && !q.bw.out) alive[q.bw.team]++;
+  if (alive[0] && alive[1]) return;
+  bw.st = 'end'; bw.cd = 8; bw.win = alive[0] ? 0 : alive[1] ? 1 : -1;
+  curDim = BW_DIM; bDim({ t: 'chat', name: '', text: bw.win >= 0 ? `${['赤', '青'][bw.win]}チームの勝ち！` : '引き分け' });
+}
+function bwCanHit(p, q) {
+  if (!q || !q.bw) return false;
+  if (bw.st !== 'play' || p.bw.out || q.bw.out || p.bw.team < 0 || q.bw.team < 0) return false;
+  return p.bw.team !== q.bw.team;
+}
+// 置く・壊すのを許すか: 試合中の参加者だけ。マップのブロックは壊せない。ベッドは相手チームだけが壊せる
+function bwEditOK(p, x, y, z, b, cur) {
+  if (bw.st !== 'play' || !p.bw || p.bw.out || p.bw.team < 0 || y < 1 || y > 40) return false;
+  if (cur !== undefined) return true;   // 試合中に置かれたブロック（またはその跡）
+  const map = arenaBlock(x, y, z);
+  if (map === 0) return true;           // 空いている所に置く
+  const bt = BW_BED.findIndex(q => q[0] === x && q[1] === y && q[2] === z);
+  if (bt < 0 || b !== 0 || bt === p.bw.team || !bw.beds[bt]) return false;
+  bw.beds[bt] = false;                  // 相手のベッドを壊した
+  curDim = BW_DIM; bDim({ t: 'chat', name: '', text: `${['赤', '青'][bt]}チームのベッドが ${p.name} に壊された！` });
+  bwSend();
+  return true;
+}
+setInterval(() => {   // 試合の進行（0.5秒ごと）
+  const ps = bwPlayers();
+  bw.half = !bw.half;
+  if (bw.st === 'wait') { if (ps.length >= 2) { bw.st = 'count'; bw.cd = 10; } }
+  else if (bw.st === 'count') { if (ps.length < 2) bw.st = 'wait'; else if (bw.half && --bw.cd <= 0) bwStart(); }
+  else if (bw.st === 'play') {
+    curDim = BW_DIM;
+    for (const g of BW_GENS) {   // 資源を湧かせる（近くに上限以上たまっていたら止める）
+      g.acc += 0.5;
+      if (g.acc < g.every) continue;
+      g.acc = 0;
+      let n = 0;
+      for (const it of items.values()) if (it.dim === BW_DIM && it.b === g.b && Math.abs(it.x - g.x) < 2 && Math.abs(it.z - g.z) < 2) n += it.n;
+      if (n < g.cap) spawnItem({ b: g.b, n: 1, x: g.x, y: 31.3, z: g.z, vx: 0, vy: 0, vz: 0, delay: 0 }, 0);
+    }
+    bwCheckWin();
+  } else if (bw.st === 'end' && bw.half && --bw.cd <= 0) {
+    bw.st = 'wait'; bw.win = -1;
+    for (const q of ps) { q.bw.team = -1; q.bw.out = false; }
+    bwReset();
+    for (const q of ps) sendTo(q.ws, { t: 'bwlobby' });
+  }
+  if (bw.half) bwSend();
+}, 500);
 // かまどが壊された → 中身をその場に落とす
 function dropFurnace(key, b, x, y, z, by) {
   const f = furnaces.get(key);
@@ -277,6 +382,7 @@ const handlers = {
     const { x, y, z, b, was } = m;
     if (![x, y, z].every(Number.isInteger) || y < 1 || y >= H || !validBlock(b)) return;
     const key = kOf(x, y, z), cur = edits.get(key);
+    if (curDim === BW_DIM && !bwEditOK(p, x, y, z, b, cur)) { sendTo(p.ws, { t: 'set', x, y, z, b: cur === undefined ? arenaBlock(x, y, z) : cur }); return; }
     if (cur !== undefined && cur !== was) {            // すでに他の人が変えていた → 正しい状態を送り返す
       sendTo(p.ws, { t: 'set', x, y, z, b: cur });
       if (b !== 0) sendTo(p.ws, { t: 'give', b, n: 1 });   // 置こうとしたブロックは返す
@@ -311,6 +417,7 @@ const handlers = {
       const [x, y, z, b, was] = e;
       if (![x, y, z].every(Number.isInteger) || y < 1 || y >= H || !validBlock(b) || Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) continue;
       const key = kOf(x, y, z), cur = edits.get(key);
+      if (curDim === BW_DIM && !bwEditOK(p, x, y, z, b, cur)) { sendTo(p.ws, { t: 'set', x, y, z, b: cur === undefined ? arenaBlock(x, y, z) : cur }); continue; }
       if (cur !== undefined && cur !== was) { sendTo(p.ws, { t: 'set', x, y, z, b: cur }); continue; }
       if (cur === undefined && b !== CHEST && isRuinChest(curDim, x, y, z) && !chests.has(key)) chests.set(key, { slots: ruinLoot(), user: 0 });
       edits.set(key, b); dirty = true; track(key, b);
@@ -430,6 +537,7 @@ const handlers = {
   // ---- 戦闘 ----
   // プレイヤーを殴った → 殴られた本人のブラウザに伝える（体力は各自のブラウザが持っている）
   hit(p, m) {
+    if (p.bw && !bwCanHit(p, players.get(m.id))) return;   // ベッドウォーズ: 同じチーム・試合の外・脱落した人は殴れない
     const q = players.get(m.id);
     if (!q || q === p || q.dim !== p.dim || !num(m.dmg) || dist2(p, q) > (m.ranged ? 60 * 60 : 36)) return;   // ranged: 矢
     sendTo(q.ws, { t: 'hurt', dmg: Math.max(1, Math.min(12, Math.floor(m.dmg))), kx: clampK(m.kx), kz: clampK(m.kz), cause: p.name });
@@ -483,13 +591,22 @@ const handlers = {
   },
   // 別の世界へ移る。行き先の中身一式を返し、他の人には「この人は今どの世界にいるか」を知らせる
   dim(p, m) {
-    if (!Number.isInteger(m.d) || m.d < 0 || m.d >= DIM_COUNT || m.d === p.dim) return;
+    if (!Number.isInteger(m.d) || m.d < 0 || m.d >= 3 || m.d === p.dim || p.bw) return;   // ベッドウォーズの人・試合場へは移れない
     for (const c of chests.values()) if (c.user === p.id) c.user = 0;
     p.sleep = false;
     p.dim = m.d; p.y = -100; p.moved = false;   // 新しい世界での位置は、次の位置報告で決まる
     curDim = p.dim;
     broadcast({ t: 'pdim', id: p.id, dim: p.dim }, p.ws);
     sendTo(p.ws, { t: 'dim', ...dimState(p) });
+  },
+  bwdie(p, m) {   // ベッドウォーズで倒れた: ベッドがあれば5秒後に復活、無ければ脱落
+    if (!p.bw) return;
+    const cause = clean(m.cause, 20);
+    curDim = BW_DIM; bDim({ t: 'chat', name: '', text: cause ? `${p.name} が倒れた（${cause}）` : `${p.name} が倒れた` });
+    if (bw.st !== 'play' || p.bw.team < 0 || p.bw.out) return;
+    if (bw.beds[p.bw.team]) sendTo(p.ws, { t: 'bwres', wait: 5 });
+    else { p.bw.out = true; sendTo(p.ws, { t: 'bwout' }); bDim({ t: 'chat', name: '', text: `${p.name} は脱落した` }); bwCheckWin(); }
+    bwSend();
   },
   died(p, m) {
     const cause = clean(m.cause, 20);
@@ -522,7 +639,7 @@ const handlers = {
 const RATE = {
   pos: [20, 40], mobs: [20, 40], set: [60, 120], pick: [30, 60], rest: [10, 30], drop: [10, 40],
   hit: [8, 16], mhit: [8, 16], mattack: [10, 20], spawn: [2, 10], died: [1, 3],
-  dim: [1, 3], sets: [10, 30], sleep: [2, 6], shear: [4, 8], shoot: [8, 16], boom: [4, 12], fuse: [8, 20], copen: [4, 8], cput: [30, 60], cclose: [4, 8], fopen: [4, 8], fput: [30, 60], fclose: [4, 8],
+  dim: [1, 3], sets: [10, 30], sleep: [2, 6], shear: [4, 8], shoot: [8, 16], boom: [4, 12], fuse: [8, 20], copen: [4, 8], cput: [30, 60], cclose: [4, 8], bwdie: [2, 4], fopen: [4, 8], fput: [30, 60], fclose: [4, 8],
 };
 const DEFAULT_RATE = [30, 60];
 const WORLD_LIMIT = 500000;   // これより遠い座標のブロック変更は受け付けない（クライアントのチャンク番号が壊れる範囲）
@@ -573,9 +690,11 @@ wss.on('connection', ws => {
       if (m.t !== 'join') return;
       const cid = clean(m.cid, 40), base = clean(m.name, 16) || 'プレイヤー';
       p = { id: nextPlayer++, name: admit(base, cid), base, cid, x: 0, y: -100, z: 0, yaw: 0, pitch: 0, sn: 0, eq: '0000', sleep: false, dim: 0, ws, moved: false };
+      if (m.mode === 'bw') { p.dim = BW_DIM; p.bw = { team: -1, out: false }; }   // ベッドウォーズで入った: 試合場の待合室へ
       sendTo(ws, { t: 'init', id: p.id, seed, tod, ...dimState(p) });
       players.set(p.id, p);
-      broadcast({ t: 'join', id: p.id, name: p.name, dim: 0 }, ws);
+      broadcast({ t: 'join', id: p.id, name: p.name, dim: p.dim }, ws);
+      if (p.bw) bwSend();
       console.log(`参加: ${p.name} (${players.size}人)`);
       return;
     }
@@ -588,6 +707,7 @@ wss.on('connection', ws => {
     players.delete(p.id);
     for (const c of chests.values()) if (c.user === p.id) c.user = 0;   // 開いたまま切断したチェストを解放
     broadcast({ t: 'leave', id: p.id });
+    if (p.bw) { bwCheckWin(); bwSend(); }
     if (!players.size) mobs.clear();   // 誰もいなくなったらモブは消す
     else checkSleep();                 // 起きていた人が抜けて、残り全員が寝ている場合
     console.log(`退出: ${p.name} (${players.size}人)`);

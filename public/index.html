@@ -73,6 +73,15 @@
   #go:disabled { opacity: .5; cursor: default; }
   #lost { position: fixed; inset: 0; display: none; flex-direction: column; gap: 14px; align-items: center; justify-content: center; background: #000c; color: #fff; z-index: 30; }
   #lost button { font: inherit; font-size: 15px; padding: 8px 22px; border: 2px solid #fff; background: none; color: #fff; cursor: pointer; }
+  #bwhud { position: fixed; top: 8px; right: 8px; color: #fff; font-size: 13px; line-height: 1.6; text-shadow: 0 1px 2px #000; pointer-events: none; white-space: pre; text-align: right; display: none; background: #0005; padding: 6px 10px; border-radius: 4px; }
+  #shop { position: fixed; inset: 0; background: #0008; display: none; align-items: center; justify-content: center; z-index: 6; color: #fff; }
+  #shopbox { background: #2a2a30; border: 2px solid #000; padding: 14px 16px; max-height: 90vh; overflow: auto; }
+  #shopbox h2 { margin: 6px 0; font-size: 15px; } #shopbox h3 { margin: 10px 0 4px; font-size: 13px; opacity: .85; }
+  #shopcur { font-size: 12px; font-weight: normal; margin-left: 8px; opacity: .9; }
+  .shoprow { display: flex; flex-wrap: wrap; gap: 6px; }
+  .shopitem { display: flex; align-items: center; gap: 6px; width: 176px; padding: 4px 6px; background: #3b3b44; border: 1px solid #000; cursor: pointer; font-size: 12px; color: #fff; text-align: left; }
+  .shopitem:hover { background: #4b4b58; } .shopitem.no { opacity: .45; }
+  .shopitem img { width: 32px; height: 32px; image-rendering: pixelated; }
   #inv { position: fixed; inset: 0; background: #0008; display: none; align-items: center; justify-content: center; z-index: 5; }
   #panel { background: #c6c6c6; border: 3px solid; border-color: #fff #555 #555 #fff; padding: 14px; color: #3f3f3f; font-size: 12px; transform-origin: center; }
   #panel h2 { margin: 0 0 4px; font-size: 12px; font-weight: bold; }
@@ -133,9 +142,11 @@ Enter チャット / 作業台・かまどは右クリックで開く
 <div id="start">
   <h1>BlockCraft</h1>
   <input id="name" maxlength="16" placeholder="名前">
-  <button id="go">ワールドに入る</button>
+  <div style="display:flex;gap:10px"><button id="go">ワールドに入る</button><button id="bwgo">ベッドウォーズ</button></div>
   <p>WASD 移動 ・ マウス 視点 ・ Space ジャンプ ・ W 2回押しでダッシュ ・ Shift スニーク<br>左クリック長押し 破壊 ・ 右クリック 設置 ・ E インベントリ ・ Q 捨てる<br>左クリックで人やモブを攻撃 ・ 食べ物を持って右クリックで食べる<br>Enter チャット ・ スマホ: 左でスティック移動、右で視点</p>
 </div>
+<div id="bwhud"></div>
+<div id="shop"><div id="shopbox"><h2>ショップ <span id="shopcur"></span></h2><div id="shoplist"></div><p style="margin:10px 0 0;font-size:12px;opacity:.8">クリックで買う ・ E か Esc で閉じる</p></div></div>
 <div id="lost"><div id="lostmsg">サーバーとの接続が切れた</div><button id="rejoin">入り直す</button></div>
 <div id="err">このブラウザは WebGL2 に対応していないため表示できません。</div>
 <script>
@@ -468,6 +479,7 @@ const DIMS = [
   { name: '地上' },
   { name: '地底', sky: [0.02, 0.02, 0.035], light: [0.30, 0.29, 0.36], nosky: true },   // 暗い。明かりは光苔・キノコ・灯晶・松明
   { name: '虚空（仮）', sky: [0.03, 0.02, 0.07], light: [0.80, 0.78, 0.88], nosky: true, void: true },
+  { name: 'ベッドウォーズ', sky: [0.52, 0.72, 0.96], light: [1, 1, 1], nosky: true, void: true },   // 試合用の空中マップ（いつも昼）
 ];
 let dim = 0, worldSeed = 0;   // 今いる世界と、サーバーから受け取ったワールドのシード
 function hash(x, z, s) {
@@ -717,7 +729,36 @@ function genVoid(cx, cz) {
   }
   return finishChunk(d, cx, cz);
 }
+// ベッドウォーズのマップ（サーバーの arenaBlock と同じ式。変える時は両方）。島の地面はすべて y=30
+// 赤の基地 x=-42・青の基地 x=+42、真ん中の島、z=±24 にダイヤの島、上空 y=50 に待合室
+function arenaBlock(x, y, z) {
+  if (y >= 50 && y <= 52 && Math.abs(x) <= 5 && Math.abs(z) <= 5) return y === 50 || Math.abs(x) === 5 || Math.abs(z) === 5 ? 41 : 0;   // 待合室（ガラス）
+  if (y > 31 || y < 20) return 0;
+  const isl = (cx, cz, r, top) => {
+    const d = Math.hypot(x - cx, z - cz);
+    if (d > r + 0.3 || y > 30) return -1;
+    const depth = Math.floor((r - d) * 0.9) + 1;
+    return y < 30 - depth ? -1 : y === 30 ? top : y >= 28 ? 2 : 3;
+  };
+  for (const s of [-1, 1]) {
+    if (y === 31 && x === 47 * s && z === 0) return 35;   // ベッド
+    let b = isl(42 * s, 0, 7, 1);   // 基地
+    if (b >= 0) return y === 30 && x === 38 * s && z === 0 ? 36 : b;   // 鉄ブロックの所に鉄と金が湧く
+    b = isl(0, 24 * s, 4, 78);      // ダイヤの島
+    if (b >= 0) return y === 30 && x === 0 && z === 24 * s ? 38 : b;
+  }
+  const b = isl(0, 0, 8, 78);       // 真ん中の島（虚晶が湧く）
+  if (b >= 0) return y === 30 && x === 0 && z === 0 ? 71 : b;
+  return 0;
+}
+
+function genArena(cx, cz) {
+  const d = new Uint16Array(CS * CS * H);
+  for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) for (let y = 20; y <= 52; y++) d[(y * CS + z) * CS + x] = arenaBlock(cx * CS + x, y, cz * CS + z);
+  return finishChunk(d, cx, cz);
+}
 function genChunk(cx, cz) {
+  if (dim === 3) return genArena(cx, cz);
   if (dim === 1) return genDeep(cx, cz);
   if (dim === 2) return genVoid(cx, cz);
   const d = new Uint16Array(CS * CS * H);
@@ -1734,7 +1775,7 @@ let lastW = -1e9;
 const joy = { x: 0, y: 0, jump: false };
 const mouse = { l: false, r: false };
 let inWater = false, started = false, invOpen = false;
-const active = () => started && !invOpen && !chatOpen && !sleeping;
+const active = () => started && !invOpen && !chatOpen && !sleeping && !shopOpen;
 function lookDir() {
   const cp = Math.cos(P.pitch);
   return [-Math.sin(P.yaw) * cp, Math.sin(P.pitch), -Math.cos(P.yaw) * cp];
@@ -1794,6 +1835,7 @@ function damage(v, cause) {
   requestAnimationFrame(() => { hurtEl.style.transition = ''; hurtEl.style.opacity = 0; });
   if (P.hp <= 0) {
     P.hp = 20; P.st = 20; P.tired = false; P.kbx = P.kbz = 0;
+    if (bwMode) { bwDeath(cause); drawStats(); return; }
     send({ t: 'died', cause: cause || '' });
     if (dim !== 0) {   // 地底・虚空で倒れたら、地上のベッド（無ければスタート地点）へ戻す。移動が終わるまではダメージを受けない
       deathHome = true; P.vx = P.vy = P.vz = 0;
@@ -1808,7 +1850,7 @@ function damage(v, cause) {
 }
 function updateStats(dt) {
   hammerCd = Math.max(0, hammerCd - dt); bladeCd = Math.max(0, bladeCd - dt);
-  if (P.y < -24 && !deathHome) { P.inv = 0; damage(100, '奈落'); }
+  if ((P.y < -24 || (dim === 3 && P.y < 8)) && !deathHome) { P.inv = 0; damage(100, '奈落'); }   // ベッドウォーズは島より下に落ちたら倒れる
   if (deathHome) { P.vy = 0; P.y = Math.max(P.y, -20); }   // 地上へ戻るのを待つ間は落ち続けない   // 虚空の世界で島から落ちた
   // 落下ダメージ: 着地速度から落ちた高さを逆算して、3ブロックを超えた分だけ減る
   if (P.land > 0) { if (!inWater && !fullSet(7)) damage(Math.floor(P.land * P.land / 52 - 2.5), '落下'); P.land = 0; }
@@ -1938,6 +1980,7 @@ function useTool() {   // 手に持っているツールの耐久を1減らす
 }
 function tryPlace() {
   const st = slots[sel];
+  if (dim === 3 && (!target || !bwPlaceOK(target.py))) return;
   if (st && st.b === TORCH) return placeTorch(st);
   if (st && st.b === SAPLING) return plantSapling(st);
   if (st && st.b >= 1000) return placeBuild(st);
@@ -1954,7 +1997,7 @@ function tryPlace() {
 }
 // 形のあるブロックを置く: 狙った面と当たった高さ・向いている方向で形を決める
 function placeBuild(st) {
-  if (!target) return;
+  if (!target || (dim === 3 && !bwPlaceOK(target.py))) return;
   const d = lookDir(), hy = eyeY() + d[1] * target.t, ny = target.py - target.y, fy = hy - Math.floor(hy);
   const upper = ny === -1 || (ny === 0 && fy > 0.5);   // 天井側に付けるか（上ハーフ・逆さ階段・上側の跳ね上げ戸）
   const f = Math.abs(d[0]) > Math.abs(d[2]) ? (d[0] > 0 ? 1 : 3) : (d[2] > 0 ? 2 : 0);   // 向いている方向
@@ -2008,6 +2051,7 @@ function occupied(x, y, z) {
 // 右クリック: 作業台・かまどを開く → 食べる → クワで耕す → 種を植える → ブロックを置く の順で判定
 function useItem() {
   const st = slots[sel];
+  if (dim === 3 && bwShopAim()) { mouse.r = false; openShop(); return; }   // 商人に話しかける
   if (target && !P.sneak && (isDoor(target.b) || isTrap(target.b) || isGate(target.b))) { mouse.r = false; placeCd = 0.25; toggleOpen(target); return; }
   if (target && !P.sneak && target.b === TABLE) { mouse.r = false; openInv(3); return; }
   if (target && !P.sneak && target.b === FURNACE) { mouse.r = false; send({ t: 'fopen', x: target.x, y: target.y, z: target.z }); return; }   // かまど: 中身はサーバーにある
@@ -2086,7 +2130,7 @@ function updateInteract(dt) {
   target = active() ? raycast(REACH) : null;
   placeCd -= dt; atkCd -= dt;
   let prog = 0;
-  if (target && mouse.l && !noBreak) {
+  if (target && mouse.l && !noBreak && !(dim === 3 && !bwBreakOK(target))) {   // ベッドウォーズ: 置かれたブロックと相手のベッドしか壊せない
     const k = target.x + ',' + target.y + ',' + target.z;
     if (k !== breakKey) { breakKey = k; breakT = 0; }
     breakT += dt;
@@ -2616,6 +2660,7 @@ for (const text of ['ツールは板材を 丸石・鉄インゴット・金イ�
   'ブロック（鉄・金・ダイヤ・石炭）は、1個置くと9個に戻せる。',
   'かまど追加分: 砂→ガラス / 粘土→レンガ / じゃがいも→焼きじゃがいも。苗木とリンゴは葉を壊すと時々落ちる。羊毛は羊から。',
   '弓: 矢を持って右クリック長押しで引き、離すと撃つ。糸はクモ、骨と矢はスケルトン、羽は鶏から。骨粉は作物と苗木を一気に育てる。',
+  'ベッドウォーズ: スタート画面の「ベッドウォーズ」から入る。2チームに分かれ、相手のベッドを壊して全員倒せば勝ち。ベッドがある間は倒れても5秒で復活。島の鉄ブロック・ダイヤブロック・真ん中の紫のブロックに資源が湧く。商人を右クリックでショップ。置いたブロックしか壊せない。',
   '水: バケツで置くと水源になり、横に7マスまで流れ、下が空いていれば落ちる。水源を取ると引いていく。水源2つの間は水源になる（無限水源）。汲めるのは水源だけ。',
   '建材: ハーフ（横3つ）・階段（6個）・塀（2段）・柵・扉・跳ね上げ戸・柵の門・はしご・板ガラス・鉄格子。扉などは右クリックで開け閉め（何か持っていても開く。置きたい時はスニーク）。ハーフと階段の半段は歩くだけで登れる。',
   'かまど: 中身はかまどに残り、閉じても誰もいなくても焼け続ける。',
@@ -2803,12 +2848,14 @@ const nameIn = $('name'), goBtn = $('go');
 try { nameIn.value = localStorage.getItem('blockcraft-name') || ''; } catch (e) {}
 function enter() {
   if (ws) return;
+  if (bwMode) { $('bwgo').disabled = true; $('bwgo').textContent = '接続中…'; }
   const name = nameIn.value.trim() || 'プレイヤー';
   try { localStorage.setItem('blockcraft-name', name); } catch (e) {}
   goBtn.disabled = true; goBtn.textContent = '接続中…';
   nameIn.blur(); lock(); connect(name);
 }
-goBtn.addEventListener('click', enter);
+goBtn.addEventListener('click', () => { bwMode = false; enter(); });
+$('bwgo').addEventListener('click', () => { bwMode = true; enter(); });
 nameIn.addEventListener('keydown', e => { if (e.code === 'Enter' && !e.isComposing) enter(); });
 canvas.addEventListener('mousedown', e => {
   if (!locked()) { const resume = wantLock && active() && 'pointerLockElement' in document; lock(); if (resume) return; }   // 視点操作に戻すだけのクリックでは何もしない
@@ -2842,6 +2889,7 @@ addEventListener('keydown', e => {
   if (sleeping) { wake(); return; }
   if (wantLock && !invOpen && e.code !== 'Escape' && document.pointerLockElement !== canvas) lock();   // 画面を閉じた後、キーを押したら視点操作に戻る
   if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !invOpen) { e.preventDefault(); openChat(); return; }
+  if (shopOpen) { if (e.code === 'KeyE' || e.code === 'Escape') closeShop(); return; }
   if (e.code === 'KeyE') { invOpen ? closeInv() : openInv(); return; }
   if (e.code === 'Escape' && invOpen) { closeInv(); return; }
   if (invOpen) return;
@@ -2960,16 +3008,120 @@ function enterDim(m, pos) {
     if (p.dim === dim && p.y > -50) { o.x = o.tx = p.x; o.y = o.ty = p.y; o.z = o.tz = p.z; } else o.ty = o.y = -100;
   }
   if (!pos && dim === 0 && P.back) pos = P.back;
+  if (dim === 3) pos = { x: BW_LOBBY[0], y: BW_LOBBY[1], z: BW_LOBBY[2] };   // ベッドウォーズは待合室から
   if (pos && !collides(pos.x, pos.y, pos.z)) { P.x = pos.x; P.y = pos.y; P.z = pos.z; } else spawn();
   P.vx = P.vy = P.vz = 0; P.land = 0; P.kbx = P.kbz = 0; lastPos = '';
 }
 // チャット欄の入力を送る。「/dim 番号」は世界の移動（ポータルができるまでの仮の入口）
 function sendChat(text) {
-  const mm = /^\/dim\s+([0-2])$/.exec(text);
+  const mm = !bwMode && /^\/dim\s+([0-2])$/.exec(text);
   if (!mm) { send({ t: 'chat', text }); return; }
   if (+mm[1] === dim) { toast('もう ' + DIMS[dim].name + ' にいる'); return; }
   if (dim === 0) P.back = { x: P.x, y: P.y, z: P.z };   // 地上を離れる時、戻る場所を覚えておく
   send({ t: 'dim', d: +mm[1] });
+}
+// ---------- ベッドウォーズ（第10弾） ----------
+// 試合の進み方はサーバーが決める（待機 → 開始の秒読み → 試合 → 決着）。ブラウザは受け取った状態を表示し、
+// 倒れた・ベッドを壊したなどをサーバーへ伝える。持ち物はこのモード専用で、ブラウザには保存しない
+let bwMode = false, bwState = null, bwTeam = -1, bwOut = false, bwRespawnAt = 0;
+const BW_SPAWN = [[-41.5, 31, 0.5], [42.5, 31, 0.5]], BW_LOBBY = [0.5, 51, 0.5], BW_BED = [[-47, 31, 0], [47, 31, 0]];
+const BW_TEAM_NAME = ['赤', '青'], BW_TEAM_COL = [[0.86, 0.22, 0.2], [0.2, 0.42, 0.9]], BW_TAG = ['#ff7070', '#70a8ff'];
+const BW_NPCS = [-1, 1].map(s => ({ kind: 'trader', x: 42 * s + 0.5, y: 31, z: 5.5, yaw: 0, phase: 0, speed: 0, hurt: 0 }));   // ショップの商人（見た目だけ。右クリックで開く）
+const bwPlaced = (x, y, z) => { const e = edits.get(ckey(x >> 4, z >> 4)); return !!e && e.has((y * CS + (z & 15)) * CS + (x & 15)); };   // 試合中に誰かが置いたブロックか
+const bwBedTeam = (x, y, z) => BW_BED.findIndex(b => b[0] === x && b[1] === y && b[2] === z);
+const bwPlaying = () => bwState && bwState.st === 'play' && bwTeam >= 0 && !bwOut && !bwRespawnAt;
+function bwBreakOK(t) {   // 壊してよいか: 置かれたブロックと、相手のベッドだけ
+  if (!bwPlaying()) return false;
+  if (t.b === BED && bwBedTeam(t.x, t.y, t.z) >= 0) return bwBedTeam(t.x, t.y, t.z) !== bwTeam && !bwPlaced(t.x, t.y, t.z);
+  return bwPlaced(t.x, t.y, t.z);
+}
+const bwPlaceOK = y => bwPlaying() && y >= 1 && y <= 40;
+const stackOf = (b, n) => TOOLS[b] ? { b, n: 1, d: TOOLS[b].dur } : { b, n };
+function bwStarter() {   // 木の剣が無ければ渡す。防具の耐久を戻す
+  if (!slots.some(st => st && TOOLS[st.b] && TOOLS[st.b].type === 'sword')) insert(stackOf(toolId(0, 3), 1), INV_ORDER);
+  for (let i = 36; i < 40; i++) if (slots[i] && ARMOR[slots[i].b]) slots[i].d = ARMOR[slots[i].b].dur;
+  refreshUI();
+}
+function bwGo(pos) { P.x = pos[0]; P.y = pos[1]; P.z = pos[2]; P.vx = P.vy = P.vz = 0; P.land = 0; P.kbx = P.kbz = 0; }
+function bwClear(keepArmor) { for (let i = 0; i < slots.length; i++) if (!(keepArmor && i >= 36 && i < 40)) slots[i] = null; held = null; refreshUI(); }
+function bwDeath(cause) {   // 倒れた: 防具以外を失って待合室へ。復活できるかはサーバーが返す
+  bwClear(true); P.hp = 20; P.st = 20; P.tired = false;
+  bwGo(BW_LOBBY); bwRespawnAt = 0;
+  send({ t: 'bwdie', cause: cause || '' });
+}
+function updateBw() {
+  if (!bwMode) return;
+  if (bwRespawnAt && performance.now() >= bwRespawnAt) { bwRespawnAt = 0; if (bwTeam >= 0 && !bwOut) { bwGo(BW_SPAWN[bwTeam]); bwStarter(); toast('復活した'); } }
+  const el = $('bwhud');
+  el.style.display = 'block';
+  const s = bwState;
+  if (!s) { el.textContent = 'ベッドウォーズ\n接続中…'; return; }
+  let t = 'ベッドウォーズ\n';
+  if (s.st === 'wait') t += `待機中 ${s.n}/8人（2人そろうと始まる）`;
+  else if (s.st === 'count') t += `まもなく開始 ${s.cd}`;
+  else {
+    if (bwTeam >= 0) t += `あなた: ${BW_TEAM_NAME[bwTeam]}チーム\n`; else t += '観戦中\n';
+    for (let k = 0; k < 2; k++) t += `${BW_TEAM_NAME[k]}  ベッド${s.beds[k] ? '○' : '×'}  生存 ${s.alive[k]}/${s.total[k]}\n`;
+    if (s.st === 'end') t += s.win >= 0 ? `${BW_TEAM_NAME[s.win]}チームの勝ち！ 次の試合まで ${s.cd}` : `引き分け 次の試合まで ${s.cd}`;
+    else if (bwRespawnAt) t += `復活まで ${Math.ceil((bwRespawnAt - performance.now()) / 1000)} 秒`;
+    else if (bwOut) t += '脱落した（次の試合を待っている）';
+  }
+  el.textContent = t;
+}
+// ショップ: [アイテム, 個数, 払う物, 値段]。防具は 'a2' / 'a4'（鉄・ダイヤの一式。倒れても残る）
+const SHOP = [
+  ['ブロック', [[WOOL, 16, IRON_INGOT, 4], [STONE_BRICK, 16, IRON_INGOT, 12], [PLANKS, 16, GOLD_INGOT, 4], [DEEPSTONE, 12, IRON_INGOT, 24], [RUIN_BRICK, 4, VOID_GEM, 2], [LADDER, 8, IRON_INGOT, 4]]],
+  ['武器', [[toolId(1, 3), 1, IRON_INGOT, 10], [toolId(2, 3), 1, GOLD_INGOT, 7], [toolId(4, 3), 1, DIAMOND, 4], [toolId(7, 3), 1, VOID_GEM, 4]]],
+  ['防具（倒れても残る）', [['a2', 1, GOLD_INGOT, 12], ['a4', 1, DIAMOND, 8]]],
+  ['道具', [[toolId(0, 0), 1, IRON_INGOT, 10], [toolId(2, 0), 1, GOLD_INGOT, 3], [toolId(4, 0), 1, DIAMOND, 2], [toolId(1, 1), 1, IRON_INGOT, 10], [toolId(2, 1), 1, GOLD_INGOT, 3], [SHEARS, 1, IRON_INGOT, 20]]],
+  ['弓矢', [[BOW, 1, GOLD_INGOT, 12], [ARROW, 8, GOLD_INGOT, 2]]],
+  ['その他', [[GOLDEN_APPLE, 1, GOLD_INGOT, 3], [BREAD, 3, IRON_INGOT, 4], [BOMB, 1, GOLD_INGOT, 4], [WARP_ORB, 1, VOID_GEM, 2], [WATER_BUCKET, 1, GOLD_INGOT, 2]]],
+];
+let shopOpen = false;
+const countOf = b => INV_ORDER.reduce((a, i) => a + (slots[i] && slots[i].b === b ? slots[i].n : 0), 0);
+function payFor(b, n) { for (const i of INV_ORDER) { const s = slots[i]; if (!n || !s || s.b !== b) continue; const k = Math.min(n, s.n); s.n -= k; n -= k; if (s.n <= 0) slots[i] = null; } }
+function buy(e) {
+  const [it, n, cur, price] = e;
+  if (!bwPlaying()) { toast('試合中だけ買える'); return; }
+  if (countOf(cur) < price) { toast(NAME[cur] + ' が足りない'); return; }
+  if (typeof it === 'string') {   // 防具一式
+    const tier = +it[1];
+    if (slots[37] && ARMOR[slots[37].b] && ARMOR[slots[37].b].tier >= tier) { toast('もっと良い防具を着ている'); return; }
+    payFor(cur, price);
+    for (let k = 0; k < 4; k++) slots[36 + k] = { b: armorId(tier, k), n: 1, d: ARMOR[armorId(tier, k)].dur };
+  } else {
+    payFor(cur, price);
+    const st = stackOf(it, n), left = insert(st, INV_ORDER);
+    if (left > 0) throwStack(it, left, st.d);
+  }
+  refreshUI(); renderShop();
+}
+function renderShop() {
+  $('shopcur').textContent = `鉄 ${countOf(IRON_INGOT)}  金 ${countOf(GOLD_INGOT)}  ダイヤ ${countOf(DIAMOND)}  虚晶 ${countOf(VOID_GEM)}`;
+  const box = $('shoplist'); box.innerHTML = '';
+  for (const [title, list] of SHOP) {
+    const h = document.createElement('h3'); h.textContent = title; box.appendChild(h);
+    const row = document.createElement('div'); row.className = 'shoprow'; box.appendChild(row);
+    for (const e of list) {
+      const [it, n, cur, price] = e, shown = typeof it === 'string' ? armorId(+it[1], 1) : it;
+      const btn = document.createElement('button'); btn.className = 'shopitem' + (countOf(cur) < price ? ' no' : '');
+      const img = document.createElement('img'); img.src = icon(shown);
+      const label = document.createElement('span');
+      label.textContent = (typeof it === 'string' ? (it === 'a2' ? '鉄の防具一式' : 'ダイヤの防具一式') : NAME[it] + (n > 1 ? ' ×' + n : '')) + '\n' + NAME[cur] + ' ' + price;
+      label.style.whiteSpace = 'pre';
+      btn.append(img, label); btn.onclick = () => buy(e);
+      row.appendChild(btn);
+    }
+  }
+}
+function openShop() { if (invOpen) closeInv(); shopOpen = true; $('shop').style.display = 'flex'; if (document.exitPointerLock) document.exitPointerLock(); renderShop(); }
+function closeShop() { shopOpen = false; $('shop').style.display = 'none'; lock(); }
+function bwShopAim() {   // 商人に照準が合っているか（4.5ブロック以内、視線から0.7以内）
+  const d = lookDir(), ey = eyeY();
+  return BW_NPCS.some(n => {
+    const vx = n.x - P.x, vy = n.y + 1 - ey, vz = n.z - P.z, t = vx * d[0] + vy * d[1] + vz * d[2];
+    return t > 0 && t < 4.5 && Math.hypot(vx - d[0] * t, vy - d[1] * t, vz - d[2] * t) < 0.7;
+  });
 }
 // ---------- 水の流れ（第9弾） ----------
 // マイクラと同じ考え方: 水源から横に7マスまで広がり、下が空いていれば落ちる。水源が無くなると引いていく。
@@ -3039,10 +3191,10 @@ const NET = {
     myId = m.id; worldSeed = m.seed; tod = m.tod;
     for (const p of m.players) addOther(p);
     enterDim(m);
-    loadLocal(); refreshUI();
+    if (!bwMode) { loadLocal(); setInterval(saveLocal, 5000); }   // ベッドウォーズの持ち物は保存しない
+    refreshUI();
     online = true; started = true; startEl.style.display = 'none';
-    setInterval(saveLocal, 5000);
-    addChat('', 'ワールドに参加した（Enter でチャット）');
+    addChat('', bwMode ? 'ベッドウォーズに参加した。2人そろうと試合が始まる（Enter でチャット）' : 'ワールドに参加した（Enter でチャット）');
     requestAnimationFrame(frame);
   },
   join(m) { addOther({ ...m, x: 0, y: -100, z: 0 }); addChat('', `${m.name} が参加した`); },
@@ -3127,11 +3279,25 @@ const NET = {
   arrow(m) { arrows.push({ x: m.x, y: m.y, z: m.z, vx: m.vx, vy: m.vy, vz: m.vz, dmg: 0, mob: 0, kind: m.k || 0, mine: false, age: 0, stuck: 0 }); },   // 他の人・他の人が動かすモブの矢（見た目だけ）
   wantspawn(m) { pickSpawn(m.kind); },
   chat(m) { addChat(m.name, m.text); },
+  bw(m) {   // 試合の状態（1秒ごと）
+    bwState = m;
+    for (const [id, team, out] of m.roster) { const o = others.get(id); if (o) { o.team = team; o.el.style.color = team >= 0 ? BW_TAG[team] : ''; } }
+    const me = m.roster.find(r => r[0] === myId);
+    if (me) { bwTeam = me[1]; bwOut = !!me[2]; }
+  },
+  bwstart(m) {   // 試合開始: チームの島へ。持ち物は空から
+    bwTeam = m.team; bwOut = false; bwRespawnAt = 0;
+    bwClear(false); bwStarter(); bwGo(BW_SPAWN[bwTeam]);
+    toast(`試合開始！ あなたは${BW_TEAM_NAME[bwTeam]}チーム。相手のベッドを壊そう`);
+  },
+  bwres(m) { bwRespawnAt = performance.now() + m.wait * 1000; },
+  bwout() { bwOut = true; bwRespawnAt = 0; toast('ベッドが無いので脱落した。待合室で観戦しよう'); },
+  bwlobby() { bwTeam = -1; bwOut = false; bwRespawnAt = 0; bwClear(false); bwGo(BW_LOBBY); },
 };
 function connect(name) {
   myName = name;
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => send({ t: 'join', name, cid: clientId() });
+  ws.onopen = () => send({ t: 'join', name, cid: clientId(), mode: bwMode ? 'bw' : '' });
   ws.onmessage = ev => {
     lastMsg = Date.now();
     let m;
@@ -3157,7 +3323,7 @@ function clientId() {   // このブラウザの目印（同じブラウザの�
   } catch (e) { return ''; }
 }
 function rejoin() {
-  try { sessionStorage.setItem('blockcraft-autojoin', '1'); } catch (e) {}
+  try { sessionStorage.setItem('blockcraft-autojoin', bwMode ? 'bw' : '1'); } catch (e) {}
   location.reload();
 }
 function connectionLost(code) {
@@ -3192,7 +3358,7 @@ setInterval(() => { if (online && Date.now() - lastMsg > 25000) connectionLost()
 // 持ち物・位置・体力はブラウザに保存（ワールド×名前ごと）。同じブラウザで同じ名前で入り直すと続きから
 const saveKey = () => 'blockcraft-save-' + worldSeed + '-' + myName;
 function saveLocal() {
-  if (!myId || kicked) return;   // 別タブに切り替わった後は、古いタブから上書きしない
+  if (!myId || kicked || bwMode) return;   // 別タブに切り替わった後は、古いタブから上書きしない
   try {
     localStorage.setItem(saveKey(), JSON.stringify({ slots: slots.slice(0, 54), held, sel, x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, bed: P.bed, dim, back: P.back }));
   } catch (e) {}
@@ -3282,7 +3448,7 @@ function drawPlayers() {
     // 着ている防具の色（素材のランク 0=なし）。胴は服と腕、脚はズボンの色を置き換え、頭と足は箱を足す
     const eq = p.eq || '0000', AC = k => { const t = +eq[k]; return t ? tintRed(TIERS[t].pal[0].map(v => v / 255), p.hurt > 0) : null; };
     const aHead = AC(0), aBody = AC(1), aLegs = AC(2), aFeet = AC(3);
-    const red = p.hurt > 0, sh = aBody || tintRed(SHIRTS[id % SHIRTS.length], red), y = p.y - (p.sn ? 0.12 : 0);
+    const red = p.hurt > 0, sh = aBody || tintRed(dim === 3 && p.team >= 0 ? BW_TEAM_COL[p.team] : SHIRTS[id % SHIRTS.length], red), y = p.y - (p.sn ? 0.12 : 0);
     const SKIN = tintRed(SKIN0, red), PANTS = aLegs || tintRed(PANTS0, red), HAIR = tintRed(HAIR0, red), ARM = aBody || SKIN;
     const sw = Math.sin(p.phase) * 0.8 * Math.min(1, p.speed / 4);
     const B = (pv, sz, off, rx, ct, cs) => { o = pushBox(o, p.x, y, p.z, p.yaw, pv, sz, off, rx, ct, cs); boxes++; };
@@ -3544,11 +3710,20 @@ const QUAD = {   // 胴[幅,高さ,長さ] 脚の高さ 頭[幅,高さ,長さ] �
 };
 function drawMobs() {
   let o = 0, boxes = 0;
-  for (const m of mobs.values()) {
+  for (const m of dim === 3 ? [...mobs.values(), ...BW_NPCS] : mobs.values()) {
     if (boxes + 15 > MAXCUBE) break;
     const red = m.hurt > 0, sw = Math.sin(m.phase) * 0.7 * Math.min(1, m.speed / 1.5);
     const B = (pv, sz, off, rx, ct, cs) => { o = pushBox(o, m.x, m.y, m.z, m.yaw, pv, sz, off, rx, tintRed(ct, red), tintRed(cs, red)); boxes++; };
-    if (m.kind === 'okakappa') {   // おかかっぱ: 石の肌の大きな河童。おかっぱ頭に皿、背中に甲羅、くちばし。岩を投げる時は両腕で頭上に持ち上げる
+    if (m.kind === 'trader') {   // ベッドウォーズの商人: 緑の長い服に茶色の前掛け
+      const SK = [0.80, 0.62, 0.48], RB = [0.24, 0.50, 0.30], AP = [0.52, 0.36, 0.20], HT = [0.20, 0.16, 0.12];
+      B([0, 0, 0], [0.5, 1.35, 0.3], [0, 0.675, 0], 0, RB, RB);            // 長い服
+      B([0, 0, 0], [0.38, 0.9, 0.04], [0, 0.6, -0.17], 0, AP, AP);         // 前掛け
+      B([-0.33, 1.3, 0], [0.18, 0.6, 0.18], [0, -0.3, 0], 0, RB, SK);      // 腕
+      B([0.33, 1.3, 0], [0.18, 0.6, 0.18], [0, -0.3, 0], 0, RB, SK);
+      B([0, 1.35, 0], [0.44, 0.44, 0.44], [0, 0.22, 0], 0, SK, SK);        // 頭
+      B([0, 1.35, 0], [0.56, 0.1, 0.56], [0, 0.48, 0], 0, HT, HT);         // 帽子
+      B([0, 1.35, 0], [0.32, 0.18, 0.32], [0, 0.6, 0], 0, HT, HT);
+    } else if (m.kind === 'okakappa') {   // おかかっぱ: 石の肌の大きな河童。おかっぱ頭に皿、背中に甲羅、くちばし。岩を投げる時は両腕で頭上に持ち上げる
       const SK = [0.42, 0.52, 0.38], SKD = [0.32, 0.40, 0.30], SHL = [0.46, 0.33, 0.20], HR = [0.10, 0.16, 0.10], DSH = [0.86, 0.86, 0.80], BK = [0.86, 0.70, 0.26], EY = [1.0, 0.72, 0.22];
       const wd = m.fuse || 0, armUp = wd > 0 ? -2.9 * Math.min(1, wd * 2) : 0, s2 = sw * 0.6;
       B([-0.45, 1.2, 0], [0.55, 1.2, 0.55], [0, -0.6, 0], s2, SKD, SKD);                  // 脚
@@ -3850,6 +4025,7 @@ function explode(x, y, z, r, mobId) {
     if (Math.hypot(dx, dy, dz) > r - Math.random() * 0.8) continue;   // ふちは少しガタつかせる
     const bx = f(x) + dx, by = f(y) + dy, bz = f(z) + dz, b = getBlock(bx, by, bz);
     if (by < 1 || by >= H || b === AIR || isWater(b) || b === CORE || b === VOID_PORTAL) continue;
+    if (dim === 3 && !bwPlaced(bx, by, bz)) continue;   // ベッドウォーズ: マップとベッドは爆発でも壊れない
     if (b === BEDROCK) {   // 岩盤: 10% で割れて、岩盤ブロックを落とす（それ以外はびくともしない）
       if (Math.random() < 0.1) netSet(bx, by, bz, AIR, BEDROCK, [BEDROCK]);
       continue;
@@ -4049,7 +4225,7 @@ let last = 0, fps = 60, hudT = 0;
 function frame(t) {
   const dt = Math.min((t - last) / 1000 || 0, 0.1); last = t;
   tod = (tod + dt / DAYLEN) % 1;
-  update(dt); updateInteract(dt); updateItems(dt); updateFurnace(dt); updateMobs(dt); updateArrows(dt); updateFx(dt); updateGate(dt); updateWater(dt); netTick(dt); loadChunks(); render(); updateTags();
+  update(dt); updateInteract(dt); updateItems(dt); updateFurnace(dt); updateMobs(dt); updateArrows(dt); updateFx(dt); updateGate(dt); updateWater(dt); updateBw(); netTick(dt); loadChunks(); render(); updateTags();
   if (dt > 0) fps += (1 / dt - fps) * 0.05;
   if (t - hudT > 200) {
     hudT = t;
@@ -4059,7 +4235,7 @@ function frame(t) {
 }
 refreshUI();
 // 切断から自動で読み直した時は、名前入力を飛ばしてそのまま入る
-try { if (sessionStorage.getItem('blockcraft-autojoin')) { sessionStorage.removeItem('blockcraft-autojoin'); autoJoined = true; enter(); } } catch (e) {}
+try { const aj = sessionStorage.getItem('blockcraft-autojoin'); if (aj) { sessionStorage.removeItem('blockcraft-autojoin'); autoJoined = true; bwMode = aj === 'bw'; enter(); } } catch (e) {}
 </script>
 </body>
 </html>
