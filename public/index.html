@@ -75,11 +75,11 @@
   #lost button { font: inherit; font-size: 15px; padding: 8px 22px; border: 2px solid #fff; background: none; color: #fff; cursor: pointer; }
   #bwhud { position: fixed; top: 8px; right: 8px; color: #fff; font-size: 13px; line-height: 1.6; text-shadow: 0 1px 2px #000; pointer-events: none; white-space: pre; text-align: right; display: none; background: #0005; padding: 6px 10px; border-radius: 4px; }
   #shop { position: fixed; inset: 0; background: #0008; display: none; align-items: center; justify-content: center; z-index: 6; color: #fff; }
-  #shopbox { background: #2a2a30; border: 2px solid #000; padding: 14px 16px; max-height: 90vh; overflow: auto; }
+  #shopbox { background: #2a2a30; border: 2px solid #000; padding: 14px 16px; max-height: 90vh; max-width: 840px; overflow: auto; }
   #shopbox h2 { margin: 6px 0; font-size: 15px; } #shopbox h3 { margin: 10px 0 4px; font-size: 13px; opacity: .85; }
   #shopcur { font-size: 12px; font-weight: normal; margin-left: 8px; opacity: .9; }
   .shoprow { display: flex; flex-wrap: wrap; gap: 6px; }
-  .shopitem { display: flex; align-items: center; gap: 6px; width: 176px; padding: 4px 6px; background: #3b3b44; border: 1px solid #000; cursor: pointer; font-size: 12px; color: #fff; text-align: left; }
+  .shopitem { display: flex; align-items: center; gap: 6px; width: 190px; padding: 4px 6px; background: #3b3b44; border: 1px solid #000; cursor: pointer; font-size: 12px; color: #fff; text-align: left; }
   .shopitem:hover { background: #4b4b58; } .shopitem.no { opacity: .45; }
   .shopitem img { width: 32px; height: 32px; image-rendering: pixelated; }
   #inv { position: fixed; inset: 0; background: #0008; display: none; align-items: center; justify-content: center; z-index: 5; }
@@ -146,7 +146,7 @@ Enter チャット / 作業台・かまどは右クリックで開く
   <p>WASD 移動 ・ マウス 視点 ・ Space ジャンプ ・ W 2回押しでダッシュ ・ Shift スニーク<br>左クリック長押し 破壊 ・ 右クリック 設置 ・ E インベントリ ・ Q 捨てる<br>左クリックで人やモブを攻撃 ・ 食べ物を持って右クリックで食べる<br>Enter チャット ・ スマホ: 左でスティック移動、右で視点</p>
 </div>
 <div id="bwhud"></div>
-<div id="shop"><div id="shopbox"><h2>ショップ <span id="shopcur"></span></h2><div id="shoplist"></div><p style="margin:10px 0 0;font-size:12px;opacity:.8">クリックで買う ・ E か Esc で閉じる</p></div></div>
+<div id="shop"><div id="shopbox"><h2><span id="shoptitle">ショップ</span> <span id="shopcur"></span></h2><div id="shoplist"></div><p style="margin:10px 0 0;font-size:12px;opacity:.8">クリックで買う ・ E か Esc で閉じる</p></div></div>
 <div id="lost"><div id="lostmsg">サーバーとの接続が切れた</div><button id="rejoin">入り直す</button></div>
 <div id="err">このブラウザは WebGL2 に対応していないため表示できません。</div>
 <script>
@@ -180,7 +180,8 @@ const STICK = 100, COAL = 101, IRON_INGOT = 102, GOLD_INGOT = 103, DIAMOND = 104
   STRING = 141, FEATHER = 142, BONE = 143, BONE_MEAL = 144, ARROW = 145, BOW = 146,
   GUNPOWDER = 147, WARP_ORB = 148, GUIDE_EYE = 149,
   GLOW_DUST = 150, DARK_INGOT = 151, EMBER = 152, VOID_GEM = 153,   // 地底の素材
-  OKA_CORE = 154, EMBER_SWORD = 155, ERUPT_HAMMER = 156, EMBER_BOW = 157, VOID_BLADE = 158, VOID_STAFF = 159, VOID_CLOAK = 160;   // おかかっぱの核と特別装備   // 防具は 300 番台
+  OKA_CORE = 154, EMBER_SWORD = 155, ERUPT_HAMMER = 156, EMBER_BOW = 157, VOID_BLADE = 158, VOID_STAFF = 159, VOID_CLOAK = 160,
+  FIRE_STAFF = 161, AIRSTRIKE = 162, WING = 163, BRIDGE_STAFF = 164, THUNDER_STAFF = 165, KB_STICK = 166;   // ベッドウォーズのショップの特殊な道具   // おかかっぱの核と特別装備   // 防具は 300 番台
 // ツールは 200 + ランク*10 + 種類
 const NAME = ['', '草ブロック', '土', '石', '砂', '水', '原木', '葉', '雪', '岩盤', '氷', 'サボテン', '雪の草ブロック', '針葉樹の葉', '砂岩'];
 // [上面, 側面, 底面]
@@ -360,6 +361,12 @@ TOOLS[VOID_BLADE] = { type: 'sword', tier: 7, speed: 1, dur: 1600, lvl: 0, dmg: 
 TOOLS[VOID_STAFF] = { type: 'staff', tier: 7, speed: 1, dur: 600, lvl: 0, dmg: 1 };        // 右クリックで光の弾
 ARMOR[VOID_CLOAK] = { part: 1, tier: 7, def: 9, dur: 16 * 30 };                            // 胴。2割で攻撃を無効にする
 const isBow = b => b === BOW || b === EMBER_BOW;
+Object.assign(NAME, { [FIRE_STAFF]: '火球の杖', [AIRSTRIKE]: '爆撃の笛', [WING]: '風の翼', [BRIDGE_STAFF]: '橋の杖', [THUNDER_STAFF]: '雷の杖', [KB_STICK]: '吹き飛ばしの棒' });
+TOOLS[FIRE_STAFF] = { type: 'staff', tier: 6, speed: 1, dur: 12, lvl: 0, dmg: 1 };
+TOOLS[THUNDER_STAFF] = { type: 'staff', tier: 7, speed: 1, dur: 10, lvl: 0, dmg: 1 };
+TOOLS[BRIDGE_STAFF] = { type: 'staff', tier: 4, speed: 1, dur: 4, lvl: 0, dmg: 1 };
+TOOLS[WING] = { type: 'wing', tier: 4, speed: 1, dur: 12, lvl: 0, dmg: 1 };
+TOOLS[KB_STICK] = { type: 'sword', tier: 0, speed: 1, dur: 60, lvl: 0, dmg: 2, kb: 2.5 };   // 当てた相手を大きく吹き飛ばす
 // 流れる水（第9弾）: 1800 + 段階。1〜7=流れている水（数字が大きいほど水源から遠くて浅い）、8=落ちている水。WATER(5) は水源
 const FLOW = 1800, FALL = FLOW + 8;
 const isWater = b => b === WATER || (b > FLOW && b <= FALL);
@@ -729,32 +736,37 @@ function genVoid(cx, cz) {
   }
   return finishChunk(d, cx, cz);
 }
-// ベッドウォーズのマップ（サーバーの arenaBlock と同じ式。変える時は両方）。島の地面はすべて y=30
-// 赤の基地 x=-42・青の基地 x=+42、真ん中の島、z=±24 にダイヤの島、上空 y=50 に待合室
+// ベッドウォーズのマップ（サーバーとブラウザに同じ式がある。変える時は両方）。島の地面はすべて y=30
+// 基地は中心から 96 離れた四方（赤 -x・青 +x・緑 -z・黄 +z）。途中に中継の島（黒鉄）、斜めにダイヤの島、真ん中に大きな島（虚晶・紅炎）、上空 y=50 に待合室
+const BW_DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 function arenaBlock(x, y, z) {
-  if (y >= 50 && y <= 52 && Math.abs(x) <= 5 && Math.abs(z) <= 5) return y === 50 || Math.abs(x) === 5 || Math.abs(z) === 5 ? 41 : 0;   // 待合室（ガラス）
-  if (y > 31 || y < 20) return 0;
+  if (y >= 50 && y <= 52 && Math.abs(x) <= 6 && Math.abs(z) <= 6) return y === 50 || Math.abs(x) === 6 || Math.abs(z) === 6 ? 41 : 0;   // 待合室（ガラス）
+  if (y > 31 || y < 8) return 0;
   const isl = (cx, cz, r, top) => {
     const d = Math.hypot(x - cx, z - cz);
     if (d > r + 0.3 || y > 30) return -1;
-    const depth = Math.floor((r - d) * 0.9) + 1;
+    const depth = Math.floor((r - d) * 0.8) + 1;
     return y < 30 - depth ? -1 : y === 30 ? top : y >= 28 ? 2 : 3;
   };
-  for (const s of [-1, 1]) {
-    if (y === 31 && x === 47 * s && z === 0) return 35;   // ベッド
-    let b = isl(42 * s, 0, 7, 1);   // 基地
-    if (b >= 0) return y === 30 && x === 38 * s && z === 0 ? 36 : b;   // 鉄ブロックの所に鉄と金が湧く
-    b = isl(0, 24 * s, 4, 78);      // ダイヤの島
-    if (b >= 0) return y === 30 && x === 0 && z === 24 * s ? 38 : b;
+  for (const [dx, dz] of BW_DIRS) {
+    const cx = dx * 96, cz = dz * 96;
+    if (y === 31 && x === cx + dx * 9 && z === cz + dz * 9) return 35;   // ベッド（外側）
+    let b = isl(cx, cz, 14, 1);          // 基地
+    if (b >= 0) return y === 30 && x === cx - dx * 6 && z === cz - dz * 6 ? 36 : b;   // 鉄ブロックの所に鉄と金が湧く
+    b = isl(dx * 50, dz * 50, 7, 62);    // 中継の島（黒鉄）
+    if (b >= 0) return y === 30 && x === dx * 50 && z === dz * 50 ? 69 : b;
   }
-  const b = isl(0, 0, 8, 78);       // 真ん中の島（虚晶が湧く）
-  if (b >= 0) return y === 30 && x === 0 && z === 0 ? 71 : b;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const b = isl(sx * 52, sz * 52, 8, 78);   // ダイヤの島
+    if (b >= 0) return y === 30 && x === sx * 52 && z === sz * 52 ? 38 : b;
+  }
+  const b = isl(0, 0, 20, 78);           // 真ん中の島
+  if (b >= 0) return y === 30 && x === 0 && z === 0 ? 71 : y === 30 && Math.abs(x) === 7 && z === 0 ? 70 : b;
   return 0;
 }
-
 function genArena(cx, cz) {
   const d = new Uint16Array(CS * CS * H);
-  for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) for (let y = 20; y <= 52; y++) d[(y * CS + z) * CS + x] = arenaBlock(cx * CS + x, y, cz * CS + z);
+  for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) for (let y = 8; y <= 52; y++) d[(y * CS + z) * CS + x] = arenaBlock(cx * CS + x, y, cz * CS + z);
   return finishChunk(d, cx, cz);
 }
 function genChunk(cx, cz) {
@@ -1591,6 +1603,14 @@ const SPR = {}, SPR_IDS = [];
   mk(LADDER, set => { for (let y = 0; y < 16; y++) { set(3, y, [132, 94, 52]); set(4, y, [104, 72, 38]); set(11, y, [132, 94, 52]); set(12, y, [104, 72, 38]); } for (let y = 2; y < 16; y += 4) for (let x = 5; x <= 10; x++) set(x, y, [150, 108, 60]); });
   mk(PANE, set => { for (let y = 1; y < 15; y++) for (let x = 1; x < 15; x++) set(x, y, x === 1 || x === 14 || y === 1 || y === 14 ? [200, 232, 246] : (x + y === 9 || x + y === 10) && x > 3 && x < 8 ? [255, 255, 255] : [150, 200, 226]); });
   mk(BARS, set => { for (let y = 0; y < 16; y++) for (let x = 1; x < 15; x += 4) { set(x, y, [120, 120, 128]); set(x + 1, y, [80, 80, 88]); } for (let x = 1; x < 15; x++) { set(x, 0, [120, 120, 128]); set(x, 15, [80, 80, 88]); } });
+  // ---- ベッドウォーズの特殊な道具 ----
+  const staffSpr = (c1, c2) => set => { for (let i = 0; i < 10; i++) { set(2 + i, 14 - i, [128, 90, 48]); set(3 + i, 14 - i, [88, 60, 30]); } each((x, y) => { const d = Math.hypot(x - 12, y - 3.5); if (d < 3) set(x, y, d < 1.2 ? c1 : c2); }); };
+  mk(FIRE_STAFF, staffSpr([255, 240, 150], [240, 96, 36]));
+  mk(THUNDER_STAFF, staffSpr([255, 255, 255], [250, 220, 60]));
+  mk(BRIDGE_STAFF, staffSpr([255, 255, 255], [120, 200, 240]));
+  mk(AIRSTRIKE, set => { for (let x = 3; x <= 12; x++) for (let y = 6; y <= 10; y++) set(x, y, y === 6 ? [255, 150, 90] : x > 10 ? [120, 30, 20] : [220, 70, 36]); set(13, 7, [60, 60, 66]); set(13, 8, [60, 60, 66]); set(5, 5, [40, 40, 46]); set(8, 5, [40, 40, 46]); });
+  mk(WING, set => { each((x, y) => { const d = Math.hypot(x - 2, y - 13); if (d > 4 && d < 13 && y < 13 - (x - 2) * 0.25 && x > 2) set(x, y, Math.floor(d) % 3 === 0 ? [170, 190, 220] : [240, 246, 255]); }); });
+  mk(KB_STICK, set => { for (let i = 0; i < 12; i++) { set(2 + i, 13 - i, [200, 150, 70]); set(3 + i, 13 - i, [150, 100, 40]); } set(13, 1, [255, 240, 150]); set(14, 2, [255, 240, 150]); set(12, 2, [255, 240, 150]); });
   // ---- おかかっぱの核と特別装備 ----
   mk(OKA_CORE, set => { each((x, y) => { const d = Math.hypot(x - 7.5, y - 8.5); if (d < 6) set(x, y, d < 2.2 ? [220, 255, 200] : d < 4 ? [110, 190, 90] : [60, 110, 52]); }); for (let x = 4; x <= 11; x++) set(x, 2, [226, 226, 216]); for (let x = 5; x <= 10; x++) set(x, 3, [196, 196, 186]); });
   mk(EMBER_SWORD, set => {   // 幅の広い大剣
@@ -1800,7 +1820,10 @@ function update(dt) {
   P.vx = (-sy * iz + cy * ix) * sp + P.kbx;
   P.vz = (-cy * iz - sy * ix) * sp + P.kbz;
   if (inWater) P.vy = jump ? (P.blocked ? 9 : 3.2) : Math.max(P.vy - 8 * dt, -3);
-  else { P.vy = Math.max(P.vy - 26 * dt, -50); if (jump && P.ground) { P.vy = 8.4; if (sprint) drain(0.3); } }
+  else {
+    P.vy = Math.max(P.vy - 26 * dt, -50); if (jump && P.ground) { P.vy = 8.4; if (sprint) drain(0.3); }
+    if (slots[sel] && slots[sel].b === WING && P.vy < -2.5) P.vy = -2.5;   // 風の翼を持っている間はゆっくり落ちる
+  }
   if (sprint) drain(2.5 * dt);
   // はしご: 体がはしごのマスにある間は、前に進むかジャンプで登る。何もしなければゆっくり下りる（スニークで止まる）。落下ダメージなし
   const fx = Math.floor(P.x), fz = Math.floor(P.z);
@@ -1849,7 +1872,7 @@ function damage(v, cause) {
   drawStats();
 }
 function updateStats(dt) {
-  hammerCd = Math.max(0, hammerCd - dt); bladeCd = Math.max(0, bladeCd - dt);
+  hammerCd = Math.max(0, hammerCd - dt); bladeCd = Math.max(0, bladeCd - dt); wingCd = Math.max(0, wingCd - dt); thunderCd = Math.max(0, thunderCd - dt); fireCd = Math.max(0, fireCd - dt);
   if ((P.y < -24 || (dim === 3 && P.y < 8)) && !deathHome) { P.inv = 0; damage(100, '奈落'); }   // ベッドウォーズは島より下に落ちたら倒れる
   if (deathHome) { P.vy = 0; P.y = Math.max(P.y, -20); }   // 地上へ戻るのを待つ間は落ち続けない   // 虚空の世界で島から落ちた
   // 落下ダメージ: 着地速度から落ちた高さを逆算して、3ブロックを超えた分だけ減る
@@ -2051,7 +2074,8 @@ function occupied(x, y, z) {
 // 右クリック: 作業台・かまどを開く → 食べる → クワで耕す → 種を植える → ブロックを置く の順で判定
 function useItem() {
   const st = slots[sel];
-  if (dim === 3 && bwShopAim()) { mouse.r = false; openShop(); return; }   // 商人に話しかける
+  if (dim === 3) { const npc = bwShopAim(); if (npc) { mouse.r = false; openShop(npc.kind === 'smith' ? 'up' : 'item'); return; } }   // 商人・鍛冶屋に話しかける
+  if (st && st.b >= FIRE_STAFF && st.b <= THUNDER_STAFF && useSpecial(st)) return;
   if (target && !P.sneak && (isDoor(target.b) || isTrap(target.b) || isGate(target.b))) { mouse.r = false; placeCd = 0.25; toggleOpen(target); return; }
   if (target && !P.sneak && target.b === TABLE) { mouse.r = false; openInv(3); return; }
   if (target && !P.sneak && target.b === FURNACE) { mouse.r = false; send({ t: 'fopen', x: target.x, y: target.y, z: target.z }); return; }   // かまど: 中身はサーバーにある
@@ -2224,6 +2248,7 @@ function armorReduce(dmg, pierce = 0) {
     def += a.def;
     if (--s.d <= 0) slots[i] = null;
   }
+  def += (bwUp().prot || 0) * 3;   // ベッドウォーズの「守りの加護」
   if (!def) return dmg;
   refreshUI();
   return Math.max(1, Math.round(dmg * (1 - def * (1 - pierce) * 0.04)));
@@ -2660,7 +2685,7 @@ for (const text of ['ツールは板材を 丸石・鉄インゴット・金イ�
   'ブロック（鉄・金・ダイヤ・石炭）は、1個置くと9個に戻せる。',
   'かまど追加分: 砂→ガラス / 粘土→レンガ / じゃがいも→焼きじゃがいも。苗木とリンゴは葉を壊すと時々落ちる。羊毛は羊から。',
   '弓: 矢を持って右クリック長押しで引き、離すと撃つ。糸はクモ、骨と矢はスケルトン、羽は鶏から。骨粉は作物と苗木を一気に育てる。',
-  'ベッドウォーズ: スタート画面の「ベッドウォーズ」から入る。待合室で R を押して準備完了にし、最初に入った人（ホスト）が G で開始する。2チームに分かれ、相手のベッドを壊して全員倒せば勝ち。ベッドがある間は倒れても5秒で復活。島の鉄ブロック・ダイヤブロック・真ん中の紫のブロックに資源が湧く。商人を右クリックでショップ。置いたブロックしか壊せない。',
+  'ベッドウォーズ: スタート画面の「ベッドウォーズ」から入る。待合室で R を押して準備完了にし、最初に入った人（ホスト）が T でチーム分け、G で開始する。最大4チームに分かれ、相手のベッドを壊して全員倒せば勝ち。ベッドがある間は倒れても5秒で復活。基地に鉄と金、途中の島に黒鉄、斜めの島にダイヤ、真ん中の島に虚晶と紅炎が湧く。緑の服の商人で買い物、紺の服の鍛冶屋でチーム強化。置いたブロックしか壊せない。',
   '水: バケツで置くと水源になり、横に7マスまで流れ、下が空いていれば落ちる。水源を取ると引いていく。水源2つの間は水源になる（無限水源）。汲めるのは水源だけ。',
   '建材: ハーフ（横3つ）・階段（6個）・塀（2段）・柵・扉・跳ね上げ戸・柵の門・はしご・板ガラス・鉄格子。扉などは右クリックで開け閉め（何か持っていても開く。置きたい時はスニーク）。ハーフと階段の半段は歩くだけで登れる。',
   'かまど: 中身はかまどに残り、閉じても誰もいなくても焼け続ける。',
@@ -2893,6 +2918,7 @@ addEventListener('keydown', e => {
   if (bwMode && bwState && (bwState.st === 'wait' || bwState.st === 'count') && !invOpen) {   // 待合室: R で準備完了の切り替え、ホストは G で開始
     if (e.code === 'KeyR') { const me = bwState.roster.find(r => r[0] === myId); send({ t: 'bwready', v: !(me && me[3]) }); return; }
     if (e.code === 'KeyG') { send({ t: 'bwgo' }); return; }
+    if (e.code === 'KeyT') { if (bwState.host === myId) openShop('team'); else toast('チーム分けはホストだけ'); return; }
   }
   if (e.code === 'KeyE') { invOpen ? closeInv() : openInv(); return; }
   if (e.code === 'Escape' && invOpen) { closeInv(); return; }
@@ -3028,18 +3054,25 @@ function sendChat(text) {
 // 試合の進み方はサーバーが決める（待機 → 開始の秒読み → 試合 → 決着）。ブラウザは受け取った状態を表示し、
 // 倒れた・ベッドを壊したなどをサーバーへ伝える。持ち物はこのモード専用で、ブラウザには保存しない
 let bwMode = false, bwState = null, bwTeam = -1, bwOut = false, bwRespawnAt = 0;
-const BW_SPAWN = [[-41.5, 31, 0.5], [42.5, 31, 0.5]], BW_LOBBY = [0.5, 51, 0.5], BW_BED = [[-47, 31, 0], [47, 31, 0]];
-const BW_TEAM_NAME = ['赤', '青'], BW_TEAM_COL = [[0.86, 0.22, 0.2], [0.2, 0.42, 0.9]], BW_TAG = ['#ff7070', '#70a8ff'];
-const BW_NPCS = [-1, 1].map(s => ({ kind: 'trader', x: 42 * s + 0.5, y: 31, z: 5.5, yaw: 0, phase: 0, speed: 0, hurt: 0 }));   // ショップの商人（見た目だけ。右クリックで開く）
+const BW_LOBBY = [0.5, 51, 0.5];
+const BW_SPAWN = BW_DIRS.map(([dx, dz]) => [dx * 96 + 0.5, 31, dz * 96 + 0.5]), BW_BED = BW_DIRS.map(([dx, dz]) => [dx * 105, 31, dz * 105]);
+const BW_TEAM_NAME = ['赤', '青', '緑', '黄'], BW_TEAM_COL = [[0.86, 0.22, 0.2], [0.2, 0.42, 0.9], [0.24, 0.7, 0.28], [0.92, 0.8, 0.2]], BW_TAG = ['#ff7070', '#70a8ff', '#6fdc7a', '#ffe36a'];
+// 各基地に商人（緑の服、買い物）と鍛冶屋（紺の服、チーム強化）。見た目だけで、右クリックで画面が開く
+const BW_NPCS = [];
+BW_DIRS.forEach(([dx, dz]) => { for (const s of [1, -1]) {
+  const x = dx * 96 + dz * 7 * s + 0.5, z = dz * 96 + dx * 7 * s + 0.5;
+  BW_NPCS.push({ kind: s > 0 ? 'trader' : 'smith', x, y: 31, z, yaw: Math.atan2(-(dx * 96 + 0.5 - x), -(dz * 96 + 0.5 - z)), phase: 0, speed: 0, hurt: 0 });
+} });
 const bwPlaced = (x, y, z) => { const e = edits.get(ckey(x >> 4, z >> 4)); return !!e && e.has((y * CS + (z & 15)) * CS + (x & 15)); };   // 試合中に誰かが置いたブロックか
 const bwBedTeam = (x, y, z) => BW_BED.findIndex(b => b[0] === x && b[1] === y && b[2] === z);
 const bwPlaying = () => bwState && bwState.st === 'play' && bwTeam >= 0 && !bwOut && !bwRespawnAt;
+const bwUp = () => (dim === 3 && bwState && bwState.up && bwTeam >= 0 && bwState.up[bwTeam]) || {};   // 自分のチームの強化
 function bwBreakOK(t) {   // 壊してよいか: 置かれたブロックと、相手のベッドだけ
   if (!bwPlaying()) return false;
   if (t.b === BED && bwBedTeam(t.x, t.y, t.z) >= 0) return bwBedTeam(t.x, t.y, t.z) !== bwTeam && !bwPlaced(t.x, t.y, t.z);
   return bwPlaced(t.x, t.y, t.z);
 }
-const bwPlaceOK = y => bwPlaying() && y >= 1 && y <= 40;
+const bwPlaceOK = y => bwPlaying() && y >= 1 && y <= 44;
 const stackOf = (b, n) => TOOLS[b] ? { b, n: 1, d: TOOLS[b].dur } : { b, n };
 function bwStarter() {   // 木の剣が無ければ渡す。防具の耐久を戻す
   if (!slots.some(st => st && TOOLS[st.b] && TOOLS[st.b].type === 'sword')) insert(stackOf(toolId(0, 3), 1), INV_ORDER);
@@ -3053,41 +3086,55 @@ function bwDeath(cause) {   // 倒れた: 防具以外を失って待合室へ�
   bwGo(BW_LOBBY); bwRespawnAt = 0;
   send({ t: 'bwdie', cause: cause || '' });
 }
+let bwHealT = 0, bwLast = 0;
 function updateBw() {
   if (!bwMode) return;
-  if (bwRespawnAt && performance.now() >= bwRespawnAt) { bwRespawnAt = 0; if (bwTeam >= 0 && !bwOut) { bwGo(BW_SPAWN[bwTeam]); bwStarter(); toast('復活した'); } }
+  const now = performance.now(), dt = Math.min(0.1, (now - bwLast) / 1000); bwLast = now;
+  if (bwRespawnAt && now >= bwRespawnAt) { bwRespawnAt = 0; if (bwTeam >= 0 && !bwOut) { bwGo(BW_SPAWN[bwTeam]); bwStarter(); toast('復活した'); } }
+  if (bwPlaying() && bwUp().heal && P.hp < 20 && Math.hypot(P.x - BW_SPAWN[bwTeam][0], P.z - BW_SPAWN[bwTeam][2]) < 15) {   // 回復の泉: 自分の基地にいると毎秒1回復
+    bwHealT += dt;
+    if (bwHealT >= 1) { bwHealT = 0; P.hp++; drawStats(); }
+  }
   const el = $('bwhud');
   el.style.display = 'block';
   const s = bwState;
   if (!s) { el.textContent = 'ベッドウォーズ\n接続中…'; return; }
   let t = 'ベッドウォーズ\n';
-  if (s.st === 'wait' || s.st === 'count') {   // 待合室: 参加者と準備の状態
-    t += s.st === 'count' ? `まもなく開始 ${s.cd}\n` : `待機中 ${s.n}/8人\n`;
-    for (const r of s.roster) t += `${r[0] === s.host ? '★' : r[3] ? '✓' : '・'} ${r[4]}${r[0] === myId ? '（あなた）' : ''}\n`;
-    const others2 = s.roster.filter(r => r[0] !== s.host), ready = others2.every(r => r[3]);
+  if (s.st === 'wait' || s.st === 'count') {   // 待合室: 参加者・チーム・準備の状態
+    t += s.st === 'count' ? `まもなく開始 ${s.cd}\n` : `待機中 ${s.n}人\n`;
+    for (const r of s.roster) t += `${r[0] === s.host ? '★' : r[3] ? '✓' : '・'} ${r[4]}${r[0] === myId ? '（あなた）' : ''} [${r[5] >= 0 ? BW_TEAM_NAME[r[5]] : 'おまかせ'}]\n`;
+    const ready = s.roster.filter(r => r[0] !== s.host).every(r => r[3]);
     if (s.st === 'wait') t += s.host === myId
-      ? (s.n < 2 ? 'あなたがホスト。ほかの人を待っている' : ready ? 'G で開始！' : 'あなたがホスト。全員の準備ができたら G で開始')
+      ? (s.n < 2 ? 'あなたがホスト。ほかの人を待っている\nT でチーム分け' : ready ? 'T でチーム分け ・ G で開始！' : 'あなたがホスト。T でチーム分け\n全員の準備ができたら G で開始')
       : (s.roster.find(r => r[0] === myId) || [])[3] ? '準備完了（R で取り消し）。ホストの開始を待っている' : 'R で準備完了';
-  }
-  else {
+  } else {
     if (bwTeam >= 0) t += `あなた: ${BW_TEAM_NAME[bwTeam]}チーム\n`; else t += '観戦中\n';
-    for (let k = 0; k < 2; k++) t += `${BW_TEAM_NAME[k]}  ベッド${s.beds[k] ? '○' : '×'}  生存 ${s.alive[k]}/${s.total[k]}\n`;
-    if (s.st === 'end') t += s.win >= 0 ? `${BW_TEAM_NAME[s.win]}チームの勝ち！ 次の試合まで ${s.cd}` : `引き分け 次の試合まで ${s.cd}`;
-    else if (bwRespawnAt) t += `復活まで ${Math.ceil((bwRespawnAt - performance.now()) / 1000)} 秒`;
+    for (let k = 0; k < 4; k++) if (s.total[k]) t += `${BW_TEAM_NAME[k]}  ベッド${s.beds[k] ? '○' : '×'}  生存 ${s.alive[k]}/${s.total[k]}\n`;
+    if (s.st === 'end') t += s.win >= 0 ? `${BW_TEAM_NAME[s.win]}チームの勝ち！ あと ${s.cd}` : `引き分け あと ${s.cd}`;
+    else if (bwRespawnAt) t += `復活まで ${Math.ceil((bwRespawnAt - now) / 1000)} 秒`;
     else if (bwOut) t += '脱落した（次の試合を待っている）';
   }
   el.textContent = t;
 }
-// ショップ: [アイテム, 個数, 払う物, 値段]。防具は 'a2' / 'a4'（鉄・ダイヤの一式。倒れても残る）
+// 商人の品ぞろえ: [アイテム, 個数, 払う物, 値段]。'a2' などは防具一式（数字は素材。倒れても残る）
 const SHOP = [
-  ['ブロック', [[WOOL, 16, IRON_INGOT, 4], [STONE_BRICK, 16, IRON_INGOT, 12], [PLANKS, 16, GOLD_INGOT, 4], [DEEPSTONE, 12, IRON_INGOT, 24], [RUIN_BRICK, 4, VOID_GEM, 2], [LADDER, 8, IRON_INGOT, 4]]],
-  ['武器', [[toolId(1, 3), 1, IRON_INGOT, 10], [toolId(2, 3), 1, GOLD_INGOT, 7], [toolId(4, 3), 1, DIAMOND, 4], [toolId(7, 3), 1, VOID_GEM, 4]]],
-  ['防具（倒れても残る）', [['a2', 1, GOLD_INGOT, 12], ['a4', 1, DIAMOND, 8]]],
+  ['ブロック', [[WOOL, 16, IRON_INGOT, 4], [PLANKS, 16, IRON_INGOT, 10], [STONE_BRICK, 16, IRON_INGOT, 16], [GLASS, 8, IRON_INGOT, 8], [DEEPSTONE, 12, GOLD_INGOT, 4], [RUIN_BRICK, 4, DARK_INGOT, 2], [LADDER, 8, IRON_INGOT, 4], [BID(BIDOF(PLANKS), 10), 8, IRON_INGOT, 8], [LAMP, 4, GOLD_INGOT, 2]]],
+  ['剣', [[toolId(1, 3), 1, IRON_INGOT, 10], [toolId(2, 3), 1, GOLD_INGOT, 7], [toolId(4, 3), 1, DIAMOND, 3], [toolId(5, 3), 1, DARK_INGOT, 4], [toolId(6, 3), 1, EMBER, 3], [toolId(7, 3), 1, VOID_GEM, 3], [KB_STICK, 1, GOLD_INGOT, 5]]],
+  ['特別な武器', [[EMBER_SWORD, 1, EMBER, 6], [ERUPT_HAMMER, 1, EMBER, 5], [FIRE_STAFF, 1, EMBER, 4], [EMBER_BOW, 1, EMBER, 4], [VOID_BLADE, 1, VOID_GEM, 4], [THUNDER_STAFF, 1, VOID_GEM, 5], [VOID_STAFF, 1, VOID_GEM, 3]]],
+  ['防具一式（倒れても残る）', [['a2', 1, GOLD_INGOT, 12], ['a4', 1, DIAMOND, 6], ['a5', 1, DARK_INGOT, 8], ['a6', 1, EMBER, 8], ['a7', 1, VOID_GEM, 8], [SHIELD, 1, GOLD_INGOT, 4]]],
   ['道具', [[toolId(0, 0), 1, IRON_INGOT, 10], [toolId(2, 0), 1, GOLD_INGOT, 3], [toolId(4, 0), 1, DIAMOND, 2], [toolId(1, 1), 1, IRON_INGOT, 10], [toolId(2, 1), 1, GOLD_INGOT, 3], [SHEARS, 1, IRON_INGOT, 20]]],
   ['弓矢', [[BOW, 1, GOLD_INGOT, 12], [ARROW, 8, GOLD_INGOT, 2]]],
-  ['その他', [[GOLDEN_APPLE, 1, GOLD_INGOT, 3], [BREAD, 3, IRON_INGOT, 4], [BOMB, 1, GOLD_INGOT, 4], [WARP_ORB, 1, VOID_GEM, 2], [WATER_BUCKET, 1, GOLD_INGOT, 2]]],
+  ['テクニカル', [[BRIDGE_STAFF, 1, DIAMOND, 2], [WING, 1, DIAMOND, 4], [AIRSTRIKE, 1, EMBER, 3], [BOMB, 1, GOLD_INGOT, 4], [WARP_ORB, 1, DARK_INGOT, 2], [WATER_BUCKET, 1, GOLD_INGOT, 2]]],
+  ['食べ物', [[GOLDEN_APPLE, 1, GOLD_INGOT, 3], [BREAD, 3, IRON_INGOT, 4]]],
 ];
-let shopOpen = false;
+// 鍛冶屋のチーム強化: [種類, 名前, 説明, 見本のアイコン, 払う物, 段階ごとの値段]
+const UPSHOP = [
+  ['forge', '資源の強化', '基地の鉄と金が速く湧く', IRON_BLOCK, DIAMOND, [2, 4, 6]],
+  ['sharp', '鋭い刃', 'チーム全員の攻撃力 +2', toolId(4, 3), DIAMOND, [4]],
+  ['prot', '守りの加護', 'チーム全員のダメージを減らす', armorId(4, 1), DARK_INGOT, [3, 6]],
+  ['heal', '回復の泉', '自分の基地にいると回復する', GOLDEN_APPLE, DARK_INGOT, [3]],
+];
+let shopOpen = false, shopKind = 'item';
 const countOf = b => INV_ORDER.reduce((a, i) => a + (slots[i] && slots[i].b === b ? slots[i].n : 0), 0);
 function payFor(b, n) { for (const i of INV_ORDER) { const s = slots[i]; if (!n || !s || s.b !== b) continue; const k = Math.min(n, s.n); s.n -= k; n -= k; if (s.n <= 0) slots[i] = null; } }
 function buy(e) {
@@ -3096,7 +3143,7 @@ function buy(e) {
   if (countOf(cur) < price) { toast(NAME[cur] + ' が足りない'); return; }
   if (typeof it === 'string') {   // 防具一式
     const tier = +it[1];
-    if (slots[37] && ARMOR[slots[37].b] && ARMOR[slots[37].b].tier >= tier) { toast('もっと良い防具を着ている'); return; }
+    if (slots[37] && ARMOR[slots[37].b] && ARMOR[slots[37].b].tier >= tier) { toast('同じかもっと良い防具を着ている'); return; }
     payFor(cur, price);
     for (let k = 0; k < 4; k++) slots[36 + k] = { b: armorId(tier, k), n: 1, d: ARMOR[armorId(tier, k)].dur };
   } else {
@@ -3106,32 +3153,127 @@ function buy(e) {
   }
   refreshUI(); renderShop();
 }
+function buyUp(u) {
+  const [k, name, , , cur, prices] = u, lv = bwUp()[k] || 0;
+  if (!bwPlaying()) { toast('試合中だけ買える'); return; }
+  if (lv >= prices.length) { toast('もう最大まで強化している'); return; }
+  if (countOf(cur) < prices[lv]) { toast(NAME[cur] + ' が足りない'); return; }
+  payFor(cur, prices[lv]);
+  (bwState.up[bwTeam] = bwState.up[bwTeam] || {})[k] = lv + 1;   // サーバーの返事を待たずに反映
+  send({ t: 'bwup', k });
+  refreshUI(); renderShop();
+}
 function renderShop() {
-  $('shopcur').textContent = `鉄 ${countOf(IRON_INGOT)}  金 ${countOf(GOLD_INGOT)}  ダイヤ ${countOf(DIAMOND)}  虚晶 ${countOf(VOID_GEM)}`;
+  const CUR = [IRON_INGOT, GOLD_INGOT, DIAMOND, DARK_INGOT, EMBER, VOID_GEM], SHORT = ['鉄', '金', 'ダイヤ', '黒鉄', '紅炎', '虚晶'];
+  $('shoptitle').textContent = shopKind === 'up' ? '鍛冶屋（チーム強化）' : shopKind === 'team' ? 'チーム分け' : 'ショップ';
+  $('shopcur').textContent = shopKind === 'team' ? '' : CUR.map((b, i) => SHORT[i] + ' ' + countOf(b)).join('  ');
   const box = $('shoplist'); box.innerHTML = '';
+  const item = (shown, text, dim2, fn) => {
+    const btn = document.createElement('button'); btn.className = 'shopitem' + (dim2 ? ' no' : '');
+    const img = document.createElement('img'); img.src = icon(shown);
+    const label = document.createElement('span'); label.textContent = text; label.style.whiteSpace = 'pre';
+    btn.append(img, label); btn.onclick = fn;
+    return btn;
+  };
+  if (shopKind === 'team') {   // ホスト用: 参加者ごとにチームを決める
+    const s = bwState;
+    for (const r of s.roster) {
+      const row = document.createElement('div'); row.className = 'shoprow'; row.style.alignItems = 'center'; row.style.marginBottom = '6px';
+      const nm = document.createElement('span'); nm.textContent = r[4]; nm.style.cssText = 'width:150px;font-size:13px';
+      row.appendChild(nm);
+      [-1, 0, 1, 2, 3].forEach(t => {
+        const b = document.createElement('button'); b.textContent = t < 0 ? 'おまかせ' : BW_TEAM_NAME[t];
+        b.style.cssText = `padding:4px 10px;cursor:pointer;border:2px solid ${r[5] === t ? '#fff' : '#000'};background:${t < 0 ? '#555' : BW_TAG[t]};color:${t < 0 ? '#fff' : '#000'};font-weight:${r[5] === t ? 'bold' : 'normal'}`;
+        b.onclick = () => send({ t: 'bwteam', id: r[0], team: t });
+        row.appendChild(b);
+      });
+      box.appendChild(row);
+    }
+    const p = document.createElement('p'); p.style.cssText = 'font-size:12px;opacity:.8;margin:8px 0 0';
+    p.textContent = '1チーム4人まで。「おまかせ」の人は、開始の時に人数の少ないチームへ入る。誰も決めていなければ赤と青に分かれる';
+    box.appendChild(p);
+    return;
+  }
+  if (shopKind === 'up') {
+    const row = document.createElement('div'); row.className = 'shoprow'; box.appendChild(row);
+    for (const u of UPSHOP) {
+      const [k, name, desc, ic, cur, prices] = u, lv = bwUp()[k] || 0, max = lv >= prices.length;
+      row.appendChild(item(ic, `${name} ${prices.length > 1 ? 'Lv' + lv + '/' + prices.length : lv ? '（済）' : ''}\n${desc}\n${max ? '最大' : NAME[cur] + ' ' + prices[lv]}`, max || countOf(cur) < prices[lv], () => buyUp(u)));
+    }
+    return;
+  }
   for (const [title, list] of SHOP) {
     const h = document.createElement('h3'); h.textContent = title; box.appendChild(h);
     const row = document.createElement('div'); row.className = 'shoprow'; box.appendChild(row);
     for (const e of list) {
-      const [it, n, cur, price] = e, shown = typeof it === 'string' ? armorId(+it[1], 1) : it;
-      const btn = document.createElement('button'); btn.className = 'shopitem' + (countOf(cur) < price ? ' no' : '');
-      const img = document.createElement('img'); img.src = icon(shown);
-      const label = document.createElement('span');
-      label.textContent = (typeof it === 'string' ? (it === 'a2' ? '鉄の防具一式' : 'ダイヤの防具一式') : NAME[it] + (n > 1 ? ' ×' + n : '')) + '\n' + NAME[cur] + ' ' + price;
-      label.style.whiteSpace = 'pre';
-      btn.append(img, label); btn.onclick = () => buy(e);
-      row.appendChild(btn);
+      const [it, n, cur, price] = e, set = typeof it === 'string';
+      row.appendChild(item(set ? armorId(+it[1], 1) : it, (set ? TIERS[+it[1]].name + 'の防具一式' : NAME[it] + (n > 1 ? ' ×' + n : '')) + '\n' + NAME[cur] + ' ' + price, countOf(cur) < price, () => buy(e)));
     }
   }
 }
-function openShop() { if (invOpen) closeInv(); shopOpen = true; $('shop').style.display = 'flex'; if (document.exitPointerLock) document.exitPointerLock(); renderShop(); }
+function openShop(kind) { if (invOpen) closeInv(); shopKind = kind || 'item'; shopOpen = true; $('shop').style.display = 'flex'; if (document.exitPointerLock) document.exitPointerLock(); renderShop(); }
 function closeShop() { shopOpen = false; $('shop').style.display = 'none'; lock(); }
-function bwShopAim() {   // 商人に照準が合っているか（4.5ブロック以内、視線から0.7以内）
+function bwShopAim() {   // 照準が合っている商人・鍛冶屋（4.5ブロック以内、視線から0.7以内）。無ければ null
   const d = lookDir(), ey = eyeY();
-  return BW_NPCS.some(n => {
+  return BW_NPCS.find(n => {
     const vx = n.x - P.x, vy = n.y + 1 - ey, vz = n.z - P.z, t = vx * d[0] + vy * d[1] + vz * d[2];
     return t > 0 && t < 4.5 && Math.hypot(vx - d[0] * t, vy - d[1] * t, vz - d[2] * t) < 0.7;
-  });
+  }) || null;
+}
+// ---- 特殊な道具（ベッドウォーズのショップで買える） ----
+let wingCd = 0, thunderCd = 0, fireCd = 0;
+function useSpecial(st) {   // 使ったら true
+  const d = lookDir();
+  if (st.b === FIRE_STAFF) {   // 火球の杖: まっすぐ飛ぶ火の玉。当たった所で爆発して、置かれたブロックを壊す
+    if (fireCd > 0) return true;
+    fireCd = 1.5; placeCd = 0.4;
+    launchArrow(P.x + d[0] * 0.6, eyeY() - 0.1 + d[1] * 0.6, P.z + d[2] * 0.6, d[0] * 26, d[1] * 26, d[2] * 26, 3, 0, 5);
+    useTool(); return true;
+  }
+  if (st.b === THUNDER_STAFF) {   // 雷の杖: 狙った相手（40ブロック以内、壁越しは不可）に即ダメージ8
+    if (thunderCd > 0) { toast('雷の杖はあと ' + Math.ceil(thunderCd) + ' 秒'); placeCd = 0.4; return true; }
+    const ey = eyeY(), wall = wallDist(40);
+    let best = null, bt = wall;
+    for (const [id, p] of others) {
+      if (p.ty < -50 || (dim === 3 && p.team === bwTeam)) continue;
+      const vx = p.x - P.x, vy = p.y + 0.9 - ey, vz = p.z - P.z, t = vx * d[0] + vy * d[1] + vz * d[2];
+      if (t > 0 && t < bt && Math.hypot(vx - d[0] * t, vy - d[1] * t, vz - d[2] * t) < 1.1) { bt = t; best = id; }
+    }
+    placeCd = 0.4;
+    if (best === null) { toast('相手に狙いが合っていない'); return true; }
+    thunderCd = 3;
+    for (let t = 1; t < bt; t += 0.6) parts.push({ x: P.x + d[0] * t + (Math.random() - 0.5) * 0.4, y: ey + d[1] * t + (Math.random() - 0.5) * 0.4, z: P.z + d[2] * t + (Math.random() - 0.5) * 0.4, vx: 0, vy: 0, vz: 0, life: 0.35, col: [1, 0.95, 0.5] });
+    const o = others.get(best), l = Math.hypot(d[0], d[2]) || 1;
+    o.hurt = 0.3;
+    send({ t: 'hit', id: best, dmg: 8, kx: d[0] / l * 5, kz: d[2] / l * 5, ranged: 1 });
+    useTool(); return true;
+  }
+  if (st.b === BRIDGE_STAFF) {   // 橋の杖: 向いている方向へ、足元の高さに羊毛の橋を10マス架ける
+    placeCd = 0.8;
+    const ax = Math.abs(d[0]) > Math.abs(d[2]), sx = ax ? Math.sign(d[0]) : 0, sz = ax ? 0 : Math.sign(d[2]);
+    const x0 = Math.floor(P.x), y0 = Math.floor(P.y - 0.5), z0 = Math.floor(P.z), l = [];
+    if (dim === 3 && !bwPlaceOK(y0)) return true;
+    for (let k = 1; k <= 16 && l.length < 10; k++) { const x = x0 + sx * k, z = z0 + sz * k, b = getBlock(x, y0, z); if (b === AIR || isWater(b)) l.push([x, y0, z, WOOL, b]); else if (l.length) break; }   // 足場の先の空いた所から架ける。何かにぶつかったら止める
+    if (!l.length) return true;
+    netSets(l); useTool(); return true;
+  }
+  if (st.b === WING) {   // 風の翼: 右クリックで舞い上がる。手に持っている間はゆっくり落ちる
+    if (wingCd > 0) { placeCd = 0.3; return true; }
+    wingCd = 4; placeCd = 0.4;
+    const l = Math.hypot(d[0], d[2]) || 1;
+    P.vy = 20; P.kbx = d[0] / l * 16; P.kbz = d[2] / l * 16; P.land = 0;
+    for (let k = 0; k < 10; k++) parts.push({ x: P.x, y: P.y, z: P.z, vx: (Math.random() - 0.5) * 3, vy: -Math.random() * 2, vz: (Math.random() - 0.5) * 3, life: 0.5, col: [0.9, 0.95, 1] });
+    useTool(); return true;
+  }
+  if (st.b === AIRSTRIKE) {   // 爆撃の笛: 狙った所（24ブロック以内）に空から爆弾が6発降ってくる。使うと無くなる
+    placeCd = 0.6;
+    const t = raycast(24);
+    if (!t) { toast('爆撃する場所（ブロック）を狙って使う'); return true; }
+    for (let k = 0; k < 6; k++) launchArrow(t.x + 0.5 + (Math.random() - 0.5) * 6, t.y + 14 + k * 4, t.z + 0.5 + (Math.random() - 0.5) * 6, 0, -4, 0, 0, 0, 6);
+    if (--st.n <= 0) slots[sel] = null;
+    refreshUI(); toast('爆撃を呼んだ！'); return true;
+  }
+  return false;
 }
 // ---------- 水の流れ（第9弾） ----------
 // マイクラと同じ考え方: 水源から横に7マスまで広がり、下が空いていれば落ちる。水源が無くなると引いていく。
@@ -3291,7 +3433,9 @@ const NET = {
   chat(m) { addChat(m.name, m.text); },
   bw(m) {   // 試合の状態（1秒ごと）
     bwState = m;
-    for (const [id, team, out] of m.roster) { const o = others.get(id); if (o) { o.team = team; o.el.style.color = team >= 0 ? BW_TAG[team] : ''; } }
+    for (const [id, team, out, rd, nm, pick] of m.roster) { const o = others.get(id), t2 = team >= 0 ? team : pick; if (o) { o.team = team; o.el.style.color = t2 >= 0 ? BW_TAG[t2] : ''; } }
+    if (shopOpen && shopKind !== 'item') renderShop();   // チーム分け・強化の画面は最新にする
+    if (shopOpen && shopKind === 'team' && m.st !== 'wait') closeShop();
     const me = m.roster.find(r => r[0] === myId);
     if (me) { bwTeam = me[1]; bwOut = !!me[2]; }
   },
@@ -3685,8 +3829,8 @@ function attack() {
     const mb = mobs.get(hit);
     if (mb.kind === 'sheep') { if (!mb.sheared) { mb.sheared = true; send({ t: 'shear', id: hit }); useTool(); } return true; }
   }
-  const tool = heldTool(), dmg = tool ? tool.dmg : 1, l = Math.hypot(d[0], d[2]) || 1;
-  send({ t: isMob ? 'mhit' : 'hit', id: hit, dmg, kx: d[0] / l * 6, kz: d[2] / l * 6, burn: fullSet(6) || (tool && tool.burn) ? 1 : 0 });   // 紅炎の全身・紅炎の大剣: 殴った相手が燃える
+  const tool = heldTool(), dmg = (tool ? tool.dmg : 1) + (bwUp().sharp ? 2 : 0), l = Math.hypot(d[0], d[2]) || 1, kb = 6 * (tool && tool.kb || 1);   // ベッドウォーズの「鋭い刃」: +2
+  send({ t: isMob ? 'mhit' : 'hit', id: hit, dmg, kx: d[0] / l * kb, kz: d[2] / l * kb, burn: fullSet(6) || (tool && tool.burn) ? 1 : 0 });   // 紅炎の全身・紅炎の大剣: 殴った相手が燃える
   if (tool) useTool();
   return true;
 }
@@ -3725,8 +3869,8 @@ function drawMobs() {
     if (boxes + 15 > MAXCUBE) break;
     const red = m.hurt > 0, sw = Math.sin(m.phase) * 0.7 * Math.min(1, m.speed / 1.5);
     const B = (pv, sz, off, rx, ct, cs) => { o = pushBox(o, m.x, m.y, m.z, m.yaw, pv, sz, off, rx, tintRed(ct, red), tintRed(cs, red)); boxes++; };
-    if (m.kind === 'trader') {   // ベッドウォーズの商人: 緑の長い服に茶色の前掛け
-      const SK = [0.80, 0.62, 0.48], RB = [0.24, 0.50, 0.30], AP = [0.52, 0.36, 0.20], HT = [0.20, 0.16, 0.12];
+    if (m.kind === 'trader' || m.kind === 'smith') {   // ベッドウォーズの商人（緑の服）と鍛冶屋（紺の服）
+      const SK = [0.80, 0.62, 0.48], RB = m.kind === 'smith' ? [0.20, 0.24, 0.46] : [0.24, 0.50, 0.30], AP = [0.52, 0.36, 0.20], HT = [0.20, 0.16, 0.12];
       B([0, 0, 0], [0.5, 1.35, 0.3], [0, 0.675, 0], 0, RB, RB);            // 長い服
       B([0, 0, 0], [0.38, 0.9, 0.04], [0, 0.6, -0.17], 0, AP, AP);         // 前掛け
       B([-0.33, 1.3, 0], [0.18, 0.6, 0.18], [0, -0.3, 0], 0, RB, SK);      // 腕
@@ -3874,7 +4018,7 @@ function updateArrows(dt) {
     const steps = Math.max(1, Math.ceil(Math.hypot(a.vx, a.vy, a.vz) * dt / 0.3)), h = dt / steps;
     let gone = false;
     for (let s = 0; s < steps && !gone; s++) {
-      if (a.kind !== 2 && a.kind !== 4) a.vy -= 20 * h;   // 岩と杖の弾はまっすぐ飛ぶ
+      if (a.kind !== 2 && a.kind !== 4 && a.kind !== 5) a.vy -= 20 * h;   // 岩・杖の弾・火球はまっすぐ飛ぶ
       const nx = a.x + a.vx * h, ny = a.y + a.vy * h, nz = a.z + a.vz * h;
       if (solid(getBlock(Math.floor(nx), Math.floor(ny), Math.floor(nz)))) {   // ブロックに刺さる
         if (a.kind === 1) { if (a.mine) warpTo(a.x, a.y, a.z); gone = true; break; }   // ワープ玉: 落ちた場所へ移動
@@ -3883,11 +4027,12 @@ function updateArrows(dt) {
           gone = true; break;
         }
         if (a.kind === 4) { gone = true; break; }   // 杖の弾は消える
+        if (a.kind === 5 || a.kind === 6) { if (a.mine) explode(a.x, a.y, a.z, 3, 0); gone = true; break; }   // 火球・爆撃の爆弾: 爆発
         a.stuck = 3;
         if (a.mine && !a.mob && Math.random() < 0.7) send({ t: 'drop', b: ARROW, n: 1, x: a.x, y: a.y, z: a.z, vx: 0, vy: 0, vz: 0 });   // 7割は拾い直せる
         break;
       }
-      if (a.mine && a.kind !== 1) {   // 何かに当たったか（この1歩ぶんの線と、相手の体の箱）
+      if (a.mine && a.kind !== 1 && a.kind !== 6) {   // 何かに当たったか（この1歩ぶんの線と、相手の体の箱）
         const L = Math.hypot(nx - a.x, ny - a.y, nz - a.z) || 1e-6, o = [a.x, a.y, a.z], d = [(nx - a.x) / L, (ny - a.y) / L, (nz - a.z) / L];
         const hl = Math.hypot(d[0], d[2]) || 1, kx = d[0] / hl * 4, kz = d[2] / hl * 4;
         const hitBox = (x, y, z, w, hh) => { const t = rayBox(o, d, x - w, y, z - w, x + w, y + hh, z + w); return t !== null && t <= L; };
@@ -3911,6 +4056,7 @@ function updateArrows(dt) {
           gone = true; break;
         }
         if (gone && a.kind === 3) arrowBoom(a.x, a.y, a.z);   // 紅炎の矢は当たった所でも爆発
+        if (gone && a.kind === 5) explode(a.x, a.y, a.z, 3, 0);
       }
       a.x = nx; a.y = ny; a.z = nz;
     }
@@ -3925,6 +4071,8 @@ function drawArrows() {
     if (a.kind === 1) { o = pushBox(o, a.x, a.y, a.z, fxT * 6, [0, 0, 0], [0.2, 0.2, 0.2], [0, 0, 0], fxT * 4, [0.3, 0.85, 0.82], [0.15, 0.6, 0.66]); boxes++; continue; }
     if (a.kind === 2) { o = pushBox(o, a.x, a.y, a.z, a.age * 5, [0, 0, 0], [0.8, 0.8, 0.8], [0, 0, 0], a.age * 3, [0.46, 0.44, 0.42], [0.34, 0.32, 0.30]); boxes++; continue; }   // 岩
     if (a.kind === 4) { o = pushBox(o, a.x, a.y, a.z, fxT * 8, [0, 0, 0], [0.18, 0.18, 0.18], [0, 0, 0], fxT * 6, [0.92, 0.82, 1.0], [0.66, 0.42, 0.96]); boxes++; continue; }   // 杖の弾
+    if (a.kind === 5) { o = pushBox(o, a.x, a.y, a.z, fxT * 9, [0, 0, 0], [0.4, 0.4, 0.4], [0, 0, 0], fxT * 7, [1.0, 0.72, 0.2], [0.95, 0.36, 0.12]); boxes++; continue; }   // 火球
+    if (a.kind === 6) { o = pushBox(o, a.x, a.y, a.z, 0, [0, 0, 0], [0.5, 0.7, 0.5], [0, 0, 0], 0, [0.2, 0.2, 0.22], [0.5, 0.12, 0.1]); boxes++; continue; }   // 爆撃の爆弾
     const yaw = Math.atan2(-a.vx, -a.vz), pitch = Math.atan2(a.vy, Math.hypot(a.vx, a.vz));
     o = pushBox(o, a.x, a.y, a.z, yaw, [0, 0, 0], [0.05, 0.05, 0.7], [0, 0, 0.3], pitch, ARROW_C, ARROW_C);      // 軸（先端が今の位置）
     o = pushBox(o, a.x, a.y, a.z, yaw, [0, 0, 0], [0.09, 0.09, 0.1], [0, 0, 0], pitch, ARROW_T, ARROW_T);        // 矢じり
