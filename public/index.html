@@ -2002,8 +2002,8 @@ function placeTorch(st) {
   if (--st.n <= 0) slots[sel] = null;
   refreshUI();
 }
-// ベッドウォーズでは、回数制の物（バット・橋の杖・風の翼）以外は耐久が減らない
-const noWear = b => dim === 3 && !(TOOLS[b] && (TOOLS[b].type === 'bat' || TOOLS[b].type === 'wing' || b === BRIDGE_STAFF));
+// ベッドウォーズでは、剣・弓・道具などの耐久は減らない。回数が決まっているのはバットと特殊アイテム（火球の杖・雷の杖・橋の杖・風の翼）だけ
+const noWear = b => dim === 3 && !(TOOLS[b] && TOOLS[b].type === 'bat') && !(b >= FIRE_STAFF && b <= THUNDER_STAFF);
 function useTool() {   // 手に持っているツールの耐久を1減らす
   const s = slots[sel];
   if (s && TOOLS[s.b]) { if (noWear(s.b)) return; if (--s.d <= 0) slots[sel] = null; refreshUI(); }
