@@ -2734,6 +2734,7 @@ for (const text of ['ツールは板材を 丸石・鉄インゴット・金イ�
   'ブロック（鉄・金・ダイヤ・石炭）は、1個置くと9個に戻せる。',
   'かまど追加分: 砂→ガラス / 粘土→レンガ / じゃがいも→焼きじゃがいも。苗木とリンゴは葉を壊すと時々落ちる。羊毛は羊から。',
   '弓: 矢を持って右クリック長押しで引き、離すと撃つ。糸はクモ、骨と矢はスケルトン、羽は鶏から。骨粉は作物と苗木を一気に育てる。',
+  '視点が飛ぶ時: チャットで /mouse と打つと、捨てたおかしな移動量の回数が出る。/mouse raw で生のマウス入力に切り替え。',
   'マウス感度: スタート画面のスライダー、またはゲーム中に - と ^ キー（0.2〜3.0）。',
   'ベッドウォーズ: スタート画面の「ベッドウォーズ」から入る。待合室で R を押して準備完了にし、最初に入った人（ホスト）が T でチーム分け、G で開始する。最大4チームに分かれ、相手のベッドを壊して全員倒せば勝ち。ベッドがある間は倒れても5秒で復活。基地に鉄と金、途中の島に黒鉄、斜めの島にダイヤ、外側の斜めの島に月銀、真ん中の島に虚晶と紅炎、真ん中の周りの浮島に天晶が湧く。緑の服の商人で買い物、紺の服の鍛冶屋でチーム強化。基地のチェストは同じチームだけが開けられる。置いたブロックしか壊せない。',
   '水: バケツで置くと水源になり、横に7マスまで流れ、下が空いていれば落ちる。水源を取ると引いていく。水源2つの間は水源になる（無限水源）。汲めるのは水源だけ。',
@@ -2916,7 +2917,14 @@ const startEl = $('start');
 // マウスを隠して視点操作にする。ブラウザに断られた時（Esc で閉じた直後など）は wantLock を残しておき、
 // 次にキーを押すかクリックした時にもう一度頼む（その最初のクリックでは殴ったり置いたりしない）
 let wantLock = false;
-function lock() { wantLock = true; try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+function lock() {
+  wantLock = true;
+  try {
+    // rawMouse: OS のマウス加速を通さない生の移動量を使う（/mouse raw で切り替え）。対応していないブラウザでは普通の固定に戻す
+    const r = rawMouse ? canvas.requestPointerLock({ unadjustedMovement: true }) : canvas.requestPointerLock();
+    if (r && r.catch) r.catch(() => { if (rawMouse) { try { const r2 = canvas.requestPointerLock(); if (r2 && r2.catch) r2.catch(() => {}); } catch (e) {} } });
+  } catch (e) {}
+}
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === canvas) wantLock = false; });
 const locked = () => document.pointerLockElement === canvas;
 const nameIn = $('name'), goBtn = $('go');
@@ -2950,8 +2958,16 @@ addEventListener('mouseup', e => { if (e.button === 0) { mouse.l = false; noBrea
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => {
   if (invOpen || !(locked() || mouse.l || mouse.r)) return;
-  look(e.movementX || 0, e.movementY || 0, 0.0025 * sens);
+  const mx = e.movementX || 0, my = e.movementY || 0, m = Math.hypot(mx, my), now = performance.now();
+  // 視点が飛ぶ対策: 一部の PC（Windows の Chrome 系＋特定のマウスや画面の拡大率）では、マウスを固定している間に
+  // ブラウザがたまに「一瞬で数百ピクセル動いた」という嘘の移動量を返す。直前までの動きとかけ離れた1回だけの大きな値は捨てる
+  const quiet = now - mouseAt > 200;   // しばらく動かしていなかった（固定し直した直後など）
+  if (m > 80 && (m > 500 || m > mouseAvg * 6 + 60 || quiet)) { mouseSpikes++; mouseSpikeMax = Math.max(mouseSpikeMax, Math.round(m)); mouseAt = now; return; }
+  mouseAvg = quiet ? m : mouseAvg * 0.7 + m * 0.3; mouseAt = now;
+  look(mx, my, 0.0025 * sens);
 });
+let mouseAvg = 0, mouseAt = 0, mouseSpikes = 0, mouseSpikeMax = 0, rawMouse = false;
+try { rawMouse = localStorage.getItem('blockcraft-rawmouse') === '1'; } catch (e) {}
 function look(dx, dy, s) {
   P.yaw -= dx * s;
   P.pitch = Math.max(-1.55, Math.min(1.55, P.pitch - dy * s));
@@ -3104,6 +3120,15 @@ function enterDim(m, pos) {
 }
 // チャット欄の入力を送る。「/dim 番号」は世界の移動（ポータルができるまでの仮の入口）
 function sendChat(text) {
+  if (/^\/mouse\b/.test(text)) {   // 視点が飛ぶ問題の調査用: /mouse で状態を表示、/mouse raw で生の入力に切り替え
+    if (/raw/.test(text)) {
+      rawMouse = !rawMouse;
+      try { localStorage.setItem('blockcraft-rawmouse', rawMouse ? '1' : '0'); } catch (e) {}
+      if (document.exitPointerLock) document.exitPointerLock();
+      addChat('', '生のマウス入力: ' + (rawMouse ? 'オン' : 'オフ') + '（画面をクリックすると反映される）');
+    } else addChat('', `マウス: おかしな移動量を ${mouseSpikes} 回捨てた（最大 ${mouseSpikeMax}px）。生の入力: ${rawMouse ? 'オン' : 'オフ'}、画面の拡大率 ${window.devicePixelRatio}、感度 ${sens}`);
+    return;
+  }
   const mm = !bwMode && /^\/dim\s+([0-2])$/.exec(text);
   if (!mm) { send({ t: 'chat', text }); return; }
   if (+mm[1] === dim) { toast('もう ' + DIMS[dim].name + ' にいる'); return; }
