@@ -2002,9 +2002,11 @@ function placeTorch(st) {
   if (--st.n <= 0) slots[sel] = null;
   refreshUI();
 }
+// ベッドウォーズでは、回数制の物（バット・橋の杖・風の翼）以外は耐久が減らない
+const noWear = b => dim === 3 && !(TOOLS[b] && (TOOLS[b].type === 'bat' || TOOLS[b].type === 'wing' || b === BRIDGE_STAFF));
 function useTool() {   // 手に持っているツールの耐久を1減らす
   const s = slots[sel];
-  if (s && TOOLS[s.b]) { if (--s.d <= 0) slots[sel] = null; refreshUI(); }
+  if (s && TOOLS[s.b]) { if (noWear(s.b)) return; if (--s.d <= 0) slots[sel] = null; refreshUI(); }
 }
 function tryPlace() {
   const st = slots[sel];
@@ -2251,7 +2253,7 @@ function armorReduce(dmg, pierce = 0) {
     const s = slots[i], a = s && ARMOR[s.b];
     if (!a) continue;
     def += a.def;
-    if (--s.d <= 0) slots[i] = null;
+    if (dim !== 3 && --s.d <= 0) slots[i] = null;
   }
   def += (bwUp().prot || 0) * 3;   // ベッドウォーズの「守りの加護」
   if (!def) return dmg;
@@ -3232,7 +3234,7 @@ function bwShopAim() {   // 照準が合っている商人・鍛冶屋（4.5ブ�
 let wingCd = 0, thunderCd = 0, fireCd = 0;
 function useSpecial(st) {   // 使ったら true
   const d = lookDir();
-  if (st.b === FIRE_STAFF) {   // 火球の杖: まっすぐ飛ぶ火の玉。当たった所で爆発して、置かれたブロックを壊す
+  if (st.b === FIRE_STAFF) {   // 火球の杖: まっすぐ飛ぶ火の玉。当たった所で爆発する（ブロックは壊さない）
     if (fireCd > 0) return true;
     fireCd = 1.5; placeCd = 0.4;
     launchArrow(P.x + d[0] * 0.6, eyeY() - 0.1 + d[1] * 0.6, P.z + d[2] * 0.6, d[0] * 26, d[1] * 26, d[2] * 26, 3, 0, 5);
@@ -3849,7 +3851,7 @@ function hurtMe(dmg, kx, kz, cause, pierce = 0) {   // pierce: 防具の効き�
   const sh = blockingSlot(), ld = lookDir();
   if (sh >= 0 && ld[0] * kx + ld[2] * kz < 0) {   // 盾: 正面から来た攻撃だけ半減
     dmg = Math.ceil(dmg / 2); kx *= 0.4; kz *= 0.4;
-    if (--slots[sh].d <= 0) slots[sh] = null;
+    if (dim !== 3 && --slots[sh].d <= 0) slots[sh] = null;
     refreshUI();
   }
   if (slots[37] && slots[37].b === VOID_CLOAK && Math.random() < 0.2) {   // 虚無の外套: 2割で攻撃をすり抜ける
@@ -3992,6 +3994,10 @@ function pickSpawn(kind) {
 // 矢は「撃った側のブラウザ」が飛ばして当たり判定をする（プレイヤーの矢は本人、骨の射手の矢はそのモブを動かしている人）。
 // 他の人の画面には、発射の合図だけ届けて見た目だけ同じように飛ばす。
 const arrows = [];   // { x,y,z, vx,vy,vz, dmg, mob(撃ったモブID・0ならプレイヤー), mine(自分が当たり判定をする), age, stuck(刺さって残る秒数) }
+function fireBoom(x, y, z) {   // 火球の杖・爆撃の笛の爆発: ダメージと吹き飛ばしだけ（最大10）。ブロックは壊さない
+  boomFx(x, y, z, 3); hurtByBoom(x, y, z, 3, 0.6);
+  send({ t: 'boom', x, y, z, r: 3, pw: 0.6 });
+}
 function arrowBoom(x, y, z) {   // 紅炎の矢の爆発（小さめ、ブロックは壊さない）
   boomFx(x, y, z, 1.5); hurtByBoom(x, y, z, 2, 0.4);
   send({ t: 'boom', x, y, z, r: 2, pw: 0.4 });
@@ -4035,7 +4041,7 @@ function updateArrows(dt) {
           gone = true; break;
         }
         if (a.kind === 4) { gone = true; break; }   // 杖の弾は消える
-        if (a.kind === 5 || a.kind === 6) { if (a.mine) explode(a.x, a.y, a.z, 3, 0); gone = true; break; }   // 火球・爆撃の爆弾: 爆発
+        if (a.kind === 5 || a.kind === 6) { if (a.mine) fireBoom(a.x, a.y, a.z); gone = true; break; }   // 火球・爆撃の爆弾: 爆発（ブロックは壊さない）
         a.stuck = 3;
         if (a.mine && !a.mob && Math.random() < 0.7) send({ t: 'drop', b: ARROW, n: 1, x: a.x, y: a.y, z: a.z, vx: 0, vy: 0, vz: 0 });   // 7割は拾い直せる
         break;
@@ -4064,7 +4070,7 @@ function updateArrows(dt) {
           gone = true; break;
         }
         if (gone && a.kind === 3) arrowBoom(a.x, a.y, a.z);   // 紅炎の矢は当たった所でも爆発
-        if (gone && a.kind === 5) explode(a.x, a.y, a.z, 3, 0);
+        if (gone && a.kind === 5) fireBoom(a.x, a.y, a.z);
       }
       a.x = nx; a.y = ny; a.z = nz;
     }
