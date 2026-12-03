@@ -181,7 +181,8 @@ const STICK = 100, COAL = 101, IRON_INGOT = 102, GOLD_INGOT = 103, DIAMOND = 104
   GUNPOWDER = 147, WARP_ORB = 148, GUIDE_EYE = 149,
   GLOW_DUST = 150, DARK_INGOT = 151, EMBER = 152, VOID_GEM = 153,   // 地底の素材
   OKA_CORE = 154, EMBER_SWORD = 155, ERUPT_HAMMER = 156, EMBER_BOW = 157, VOID_BLADE = 158, VOID_STAFF = 159, VOID_CLOAK = 160,
-  FIRE_STAFF = 161, AIRSTRIKE = 162, WING = 163, BRIDGE_STAFF = 164, THUNDER_STAFF = 165, KB_STICK = 166, HOMERUN_BAT = 167;   // ベッドウォーズのショップの特殊な道具   // おかかっぱの核と特別装備   // 防具は 300 番台
+  FIRE_STAFF = 161, AIRSTRIKE = 162, WING = 163, BRIDGE_STAFF = 164, THUNDER_STAFF = 165, KB_STICK = 166, HOMERUN_BAT = 167,
+  MOON_SILVER = 168, SKY_GEM = 169, BERSERK = 170, VAMP_SWORD = 171, POISON_DAGGER = 172, ICE_STAFF = 173, HOOK = 174, BARRIER = 175, TOTEM = 176, WALL_KIT = 177, SWIFT = 178, SKY_SWORD = 179;   // ベッドウォーズのショップの特殊な道具   // おかかっぱの核と特別装備   // 防具は 300 番台
 // ツールは 200 + ランク*10 + 種類
 const NAME = ['', '草ブロック', '土', '石', '砂', '水', '原木', '葉', '雪', '岩盤', '氷', 'サボテン', '雪の草ブロック', '針葉樹の葉', '砂岩'];
 // [上面, 側面, 底面]
@@ -366,6 +367,13 @@ TOOLS[FIRE_STAFF] = { type: 'staff', tier: 6, speed: 1, dur: 12, lvl: 0, dmg: 1 
 TOOLS[THUNDER_STAFF] = { type: 'staff', tier: 7, speed: 1, dur: 10, lvl: 0, dmg: 1 };
 TOOLS[BRIDGE_STAFF] = { type: 'staff', tier: 4, speed: 1, dur: 4, lvl: 0, dmg: 1 };
 TOOLS[WING] = { type: 'wing', tier: 4, speed: 1, dur: 12, lvl: 0, dmg: 1 };
+Object.assign(NAME, { [MOON_SILVER]: '月銀', [SKY_GEM]: '天晶', [BERSERK]: '狂戦士の薬', [VAMP_SWORD]: '吸血の剣', [POISON_DAGGER]: '毒の短剣', [ICE_STAFF]: '氷の杖', [HOOK]: '引き寄せの鎖',
+  [BARRIER]: '守りの薬', [TOTEM]: '身代わりの人形', [WALL_KIT]: '即席の壁', [SWIFT]: '俊足の薬', [SKY_SWORD]: '天雷の剣' });
+TOOLS[VAMP_SWORD] = { type: 'sword', tier: 5, speed: 1, dur: 500, lvl: 0, dmg: 8, vamp: 2 };       // 当てるたびに2回復
+TOOLS[POISON_DAGGER] = { type: 'sword', tier: 5, speed: 1, dur: 500, lvl: 0, dmg: 5, burn: true };  // 当てた相手に3秒の毒（毎秒1）
+TOOLS[SKY_SWORD] = { type: 'sword', tier: 7, speed: 1, dur: 500, lvl: 0, dmg: 12, kb: 9 };          // 一番強い剣。少し多めに飛ばす
+TOOLS[ICE_STAFF] = { type: 'staff', tier: 5, speed: 1, dur: 15, lvl: 0, dmg: 1 };
+TOOLS[HOOK] = { type: 'staff', tier: 5, speed: 1, dur: 5, lvl: 0, dmg: 1 };
 // バット: 殴った相手を吹き飛ばす。kb=横に飛ばす強さ（普通の攻撃は6）、ky=上に飛ばす強さ。耐久が使える回数
 TOOLS[KB_STICK] = { type: 'bat', tier: 0, speed: 1, dur: 3, lvl: 0, dmg: 2, kb: 16, ky: 7 };        // ちょっと飛ばす。3回まで
 TOOLS[HOMERUN_BAT] = { type: 'bat', tier: 3, speed: 1, dur: 1, lvl: 0, dmg: 3, kb: 80, ky: 13 };    // めっちゃ飛ばす。1回きり
@@ -738,32 +746,37 @@ function genVoid(cx, cz) {
   }
   return finishChunk(d, cx, cz);
 }
-// ベッドウォーズのマップ（サーバーとブラウザに同じ式がある。変える時は両方）。島の地面はすべて y=30
-// 基地は中心から 96 離れた四方（赤 -x・青 +x・緑 -z・黄 +z）。途中に中継の島（黒鉄）、斜めにダイヤの島、真ん中に大きな島（虚晶・紅炎）、上空 y=50 に待合室
-const BW_DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+// ベッドウォーズのマップ（サーバーとブラウザに同じ式がある。変える時は両方）。地上の島の地面は y=30
+// 基地は中心から BW_R 離れた四方（赤 -x・青 +x・緑 -z・黄 +z）。途中に中継の島（黒鉄）、斜めにダイヤの島、外側の斜めに月銀の島、
+// 真ん中に大きな島（虚晶・紅炎）、その周りの空中（y=42）に天晶の浮島、上空 y=50 に待合室
+const BW_DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]], BW_R = 128;
 function arenaBlock(x, y, z) {
   if (y >= 50 && y <= 52 && Math.abs(x) <= 6 && Math.abs(z) <= 6) return y === 50 || Math.abs(x) === 6 || Math.abs(z) === 6 ? 41 : 0;   // 待合室（ガラス）
-  if (y > 31 || y < 8) return 0;
-  const isl = (cx, cz, r, top) => {
+  if (y > 43 || y < 8) return 0;
+  const isl = (cx, cz, r, top, ty = 30) => {
     const d = Math.hypot(x - cx, z - cz);
-    if (d > r + 0.3 || y > 30) return -1;
+    if (d > r + 0.3 || y > ty) return -1;
     const depth = Math.floor((r - d) * 0.8) + 1;
-    return y < 30 - depth ? -1 : y === 30 ? top : y >= 28 ? 2 : 3;
+    return y < ty - depth ? -1 : y === ty ? top : y >= ty - 2 ? 2 : 3;
   };
   for (const [dx, dz] of BW_DIRS) {
-    const cx = dx * 96, cz = dz * 96;
+    const cx = dx * BW_R, cz = dz * BW_R;
     if (y === 31 && x === cx + dx * 9 && z === cz + dz * 9) return 35;   // ベッド（外側）
     if (y === 31 && x === cx + dx * 4 + dz * 4 && z === cz + dz * 4 + dx * 4) return 45;   // チームのチェスト（同じチームだけ開けられる）
-    let b = isl(cx, cz, 14, 1);          // 基地
+    let b = isl(cx, cz, 16, 1);          // 基地
     if (b >= 0) return y === 30 && x === cx - dx * 6 && z === cz - dz * 6 ? 36 : b;   // 鉄ブロックの所に鉄と金が湧く
-    b = isl(dx * 50, dz * 50, 7, 62);    // 中継の島（黒鉄）
-    if (b >= 0) return y === 30 && x === dx * 50 && z === dz * 50 ? 69 : b;
+    b = isl(dx * 66, dz * 66, 8, 62);    // 中継の島（黒鉄）
+    if (b >= 0) return y === 30 && x === dx * 66 && z === dz * 66 ? 69 : b;
   }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const b = isl(sx * 52, sz * 52, 8, 78);   // ダイヤの島
-    if (b >= 0) return y === 30 && x === sx * 52 && z === sz * 52 ? 38 : b;
+    let b = isl(sx * 64, sz * 64, 9, 78);      // ダイヤの島
+    if (b >= 0) return y === 30 && x === sx * 64 && z === sz * 64 ? 38 : b;
+    b = isl(sx * 104, sz * 104, 8, 93);        // 月銀の島（外側）
+    if (b >= 0) return y === 30 && x === sx * 104 && z === sz * 104 ? 97 : b;
+    b = isl(sx * 36, sz * 36, 6, 94, 42);      // 天晶の浮島（空中）
+    if (b >= 0) return y === 42 && x === sx * 36 && z === sz * 36 ? 68 : b;
   }
-  const b = isl(0, 0, 20, 78);           // 真ん中の島
+  const b = isl(0, 0, 24, 78);           // 真ん中の島
   if (b >= 0) return y === 30 && x === 0 && z === 0 ? 71 : y === 30 && Math.abs(x) === 7 && z === 0 ? 70 : b;
   return 0;
 }
@@ -1606,6 +1619,21 @@ const SPR = {}, SPR_IDS = [];
   mk(LADDER, set => { for (let y = 0; y < 16; y++) { set(3, y, [132, 94, 52]); set(4, y, [104, 72, 38]); set(11, y, [132, 94, 52]); set(12, y, [104, 72, 38]); } for (let y = 2; y < 16; y += 4) for (let x = 5; x <= 10; x++) set(x, y, [150, 108, 60]); });
   mk(PANE, set => { for (let y = 1; y < 15; y++) for (let x = 1; x < 15; x++) set(x, y, x === 1 || x === 14 || y === 1 || y === 14 ? [200, 232, 246] : (x + y === 9 || x + y === 10) && x > 3 && x < 8 ? [255, 255, 255] : [150, 200, 226]); });
   mk(BARS, set => { for (let y = 0; y < 16; y++) for (let x = 1; x < 15; x += 4) { set(x, y, [120, 120, 128]); set(x + 1, y, [80, 80, 88]); } for (let x = 1; x < 15; x++) { set(x, 0, [120, 120, 128]); set(x, 15, [80, 80, 88]); } });
+  // ---- ベッドウォーズの新しい資源・薬・武器 ----
+  const potion = (c, c2) => set => { for (let y = 6; y <= 14; y++) for (let x = 4; x <= 11; x++) { const e = (y === 6 || y === 14) && (x === 4 || x === 11); if (!e) set(x, y, y < 8 ? [220, 236, 240] : x < 6 ? c2 : c); } for (let y = 2; y <= 5; y++) { set(7, y, [220, 236, 240]); set(8, y, [190, 210, 216]); } set(6, 1, [150, 108, 60]); set(7, 1, [150, 108, 60]); set(8, 1, [150, 108, 60]); set(9, 1, [150, 108, 60]); };
+  mk(MOON_SILVER, ingot([214, 224, 240], [140, 152, 180], [255, 255, 255]));
+  mk(SKY_GEM, set => { each((x, y) => { const d = Math.abs(x - 7.5) + Math.abs(y - 8) * 0.8; if (d < 6.5) set(x, y, d < 2 ? [255, 255, 255] : x < y ? [60, 170, 236] : [150, 226, 255]); }); });
+  mk(BERSERK, potion([214, 40, 40], [255, 130, 120]));
+  mk(SWIFT, potion([70, 200, 110], [170, 255, 190]));
+  mk(BARRIER, potion([90, 130, 236], [180, 204, 255]));
+  const blade = (c1, c2, hilt) => set => { for (let i = 0; i < 10; i++) { set(5 + i, 10 - i, c1); set(6 + i, 10 - i, c2); set(5 + i, 11 - i, c2); } for (const [x, y] of [[3, 10], [4, 11], [5, 12], [6, 13]]) set(x, y, hilt); set(3, 13, [128, 90, 48]); set(2, 14, [88, 60, 30]); };
+  mk(VAMP_SWORD, blade([236, 70, 90], [130, 20, 40], [40, 20, 26]));
+  mk(POISON_DAGGER, set => { for (let i = 0; i < 6; i++) { set(7 + i, 8 - i, [150, 230, 90]); set(8 + i, 8 - i, [70, 140, 50]); } for (const [x, y] of [[5, 8], [6, 9], [7, 10]]) set(x, y, [60, 60, 66]); set(5, 11, [128, 90, 48]); set(4, 12, [88, 60, 30]); });
+  mk(SKY_SWORD, blade([255, 255, 255], [90, 190, 250], [250, 220, 60]));
+  mk(ICE_STAFF, set => { for (let i = 0; i < 10; i++) { set(2 + i, 14 - i, [128, 90, 48]); set(3 + i, 14 - i, [88, 60, 30]); } each((x, y) => { const d = Math.hypot(x - 12, y - 3.5); if (d < 3) set(x, y, d < 1.2 ? [255, 255, 255] : [150, 220, 255]); }); });
+  mk(HOOK, set => { for (let i = 0; i < 10; i += 2) { set(3 + i, 13 - i, [170, 170, 180]); set(4 + i, 12 - i, [110, 110, 120]); } for (const [x, y] of [[12, 2], [13, 3], [13, 4], [12, 5], [11, 5], [10, 4]]) set(x, y, [210, 210, 220]); });
+  mk(TOTEM, set => { for (let y = 3; y <= 13; y++) for (let x = 5; x <= 10; x++) set(x, y, y < 7 ? [250, 220, 100] : y < 11 ? [226, 180, 60] : [180, 130, 40]); set(6, 5, [40, 120, 60]); set(9, 5, [40, 120, 60]); for (let x = 3; x <= 12; x++) set(x, 8, [226, 180, 60]); });
+  mk(WALL_KIT, set => { for (let y = 3; y <= 12; y++) for (let x = 2; x <= 13; x++) set(x, y, y % 3 === 0 || (x + (y / 3 | 0) * 3) % 6 === 0 ? [74, 74, 78] : [130, 130, 134]); });
   // ---- ベッドウォーズの特殊な道具 ----
   const staffSpr = (c1, c2) => set => { for (let i = 0; i < 10; i++) { set(2 + i, 14 - i, [128, 90, 48]); set(3 + i, 14 - i, [88, 60, 30]); } each((x, y) => { const d = Math.hypot(x - 12, y - 3.5); if (d < 3) set(x, y, d < 1.2 ? c1 : c2); }); };
   mk(FIRE_STAFF, staffSpr([255, 240, 150], [240, 96, 36]));
@@ -1816,7 +1844,7 @@ function update(dt) {
   // ダッシュ: W 2回押しで開始、W を離す・スニーク・スタミナ切れで終了
   if (!keys.KeyW || P.sneak || P.tired || P.st <= 0) P.sprint = false;
   const sprint = P.sprint && len > 0.1;
-  const sp = (P.sneak ? 2.2 : sprint ? 8.5 : 5.5) * (inWater ? 0.55 : 1);
+  const sp = (P.sneak ? 2.2 : sprint ? 8.5 : 5.5) * (inWater ? 0.55 : 1) * bwSpeed();   // 俊足の薬で1.4倍、氷の杖を受けると半分
   P.edge = P.sneak && P.ground;
   P.crouch += ((P.sneak ? 1 : 0) - P.crouch) * Math.min(1, dt * 14);
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
@@ -1826,7 +1854,7 @@ function update(dt) {
   P.vz = (-cy * iz - sy * ix) * sp + P.kbz;
   if (inWater) P.vy = jump ? (P.blocked ? 9 : 3.2) : Math.max(P.vy - 8 * dt, -3);
   else {
-    P.vy = Math.max(P.vy - 26 * dt, -50); if (jump && P.ground) { P.vy = 8.4; if (sprint) drain(0.3); }
+    P.vy = Math.max(P.vy - 26 * dt, -50); if (jump && P.ground) { P.vy = bwFx.swift > 0 ? 10.5 : 8.4; if (sprint) drain(0.3); }
     if (slots[sel] && slots[sel].b === WING && P.vy < -2.5) P.vy = -2.5;   // 風の翼を持っている間はゆっくり落ちる
   }
   if (sprint) drain(2.5 * dt);
@@ -1861,6 +1889,10 @@ function damage(v, cause) {
   P.hp = Math.max(0, P.hp - v); P.regen = 0;
   hurtEl.style.transition = 'none'; hurtEl.style.opacity = 0.35;
   requestAnimationFrame(() => { hurtEl.style.transition = ''; hurtEl.style.opacity = 0; });
+  if (P.hp <= 0 && bwMode && cause !== '奈落') {   // 身代わりの人形: 倒れる代わりに体力10で踏みとどまる（奈落は助からない）
+    const i = INV_ORDER.find(k => slots[k] && slots[k].b === TOTEM);
+    if (i !== undefined) { if (--slots[i].n <= 0) slots[i] = null; P.hp = 10; P.inv = 2; refreshUI(); drawStats(); toast('身代わりの人形が砕けた！'); return; }
+  }
   if (P.hp <= 0) {
     P.hp = 20; P.st = 20; P.tired = false; P.kbx = P.kbz = 0;
     if (bwMode) { bwDeath(cause); drawStats(); return; }
@@ -1877,7 +1909,7 @@ function damage(v, cause) {
   drawStats();
 }
 function updateStats(dt) {
-  hammerCd = Math.max(0, hammerCd - dt); bladeCd = Math.max(0, bladeCd - dt); wingCd = Math.max(0, wingCd - dt); thunderCd = Math.max(0, thunderCd - dt); fireCd = Math.max(0, fireCd - dt);
+  hammerCd = Math.max(0, hammerCd - dt); bladeCd = Math.max(0, bladeCd - dt); wingCd = Math.max(0, wingCd - dt); hookCd = Math.max(0, hookCd - dt); iceCd = Math.max(0, iceCd - dt); thunderCd = Math.max(0, thunderCd - dt); fireCd = Math.max(0, fireCd - dt);
   if ((P.y < -24 || (dim === 3 && P.y < 8)) && !deathHome) { P.inv = 0; damage(100, '奈落'); }   // ベッドウォーズは島より下に落ちたら倒れる
   if (deathHome) { P.vy = 0; P.y = Math.max(P.y, -20); }   // 地上へ戻るのを待つ間は落ち続けない   // 虚空の世界で島から落ちた
   // 落下ダメージ: 着地速度から落ちた高さを逆算して、3ブロックを超えた分だけ減る
@@ -2003,7 +2035,7 @@ function placeTorch(st) {
   refreshUI();
 }
 // ベッドウォーズでは、剣・弓・道具などの耐久は減らない。回数が決まっているのはバットと特殊アイテム（火球の杖・雷の杖・橋の杖・風の翼）だけ
-const noWear = b => dim === 3 && !(TOOLS[b] && TOOLS[b].type === 'bat') && !(b >= FIRE_STAFF && b <= THUNDER_STAFF);
+const noWear = b => dim === 3 && !(TOOLS[b] && TOOLS[b].type === 'bat') && !(b >= FIRE_STAFF && b <= THUNDER_STAFF) && b !== ICE_STAFF && b !== HOOK;
 function useTool() {   // 手に持っているツールの耐久を1減らす
   const s = slots[sel];
   if (s && TOOLS[s.b]) { if (noWear(s.b)) return; if (--s.d <= 0) slots[sel] = null; refreshUI(); }
@@ -2083,6 +2115,7 @@ function useItem() {
   const st = slots[sel];
   if (dim === 3) { const npc = bwShopAim(); if (npc) { mouse.r = false; openShop(npc.kind === 'smith' ? 'up' : 'item'); return; } }   // 商人・鍛冶屋に話しかける
   if (st && st.b >= FIRE_STAFF && st.b <= THUNDER_STAFF && useSpecial(st)) return;
+  if (st && st.b >= BERSERK && st.b <= SWIFT && useSpecial2(st)) return;
   if (target && !P.sneak && (isDoor(target.b) || isTrap(target.b) || isGate(target.b))) { mouse.r = false; placeCd = 0.25; toggleOpen(target); return; }
   if (target && !P.sneak && target.b === TABLE) { mouse.r = false; openInv(3); return; }
   if (target && !P.sneak && target.b === FURNACE) { mouse.r = false; send({ t: 'fopen', x: target.x, y: target.y, z: target.z }); return; }   // かまど: 中身はサーバーにある
@@ -2142,7 +2175,7 @@ function useItem() {
     return;
   }
   if (st && FOOD[st.b]) {
-    if (P.hp < 20) { P.hp = Math.min(20, P.hp + FOOD[st.b]); if (--st.n <= 0) slots[sel] = null; refreshUI(); drawStats(); placeCd = 0.6; }
+    if (P.hp < 20) { P.hp = Math.min(20, P.hp + (dim === 3 && st.b === GOLDEN_APPLE ? 10 : FOOD[st.b])); if (--st.n <= 0) slots[sel] = null; refreshUI(); drawStats(); placeCd = 0.6; }
     return;
   }
   if (!target) return;
@@ -2255,7 +2288,8 @@ function armorReduce(dmg, pierce = 0) {
     def += a.def;
     if (dim !== 3 && --s.d <= 0) slots[i] = null;
   }
-  def += (bwUp().prot || 0) * 3;   // ベッドウォーズの「守りの加護」
+  def += (bwUp().prot || 0) * 2;   // ベッドウォーズの「守りの加護」
+  if (dim === 3) def = Math.min(def, 21);   // ベッドウォーズ: 軽減は最大84%まで（硬くなりすぎないように）
   if (!def) return dmg;
   refreshUI();
   return Math.max(1, Math.round(dmg * (1 - def * (1 - pierce) * 0.04)));
@@ -2692,7 +2726,7 @@ for (const text of ['ツールは板材を 丸石・鉄インゴット・金イ�
   'ブロック（鉄・金・ダイヤ・石炭）は、1個置くと9個に戻せる。',
   'かまど追加分: 砂→ガラス / 粘土→レンガ / じゃがいも→焼きじゃがいも。苗木とリンゴは葉を壊すと時々落ちる。羊毛は羊から。',
   '弓: 矢を持って右クリック長押しで引き、離すと撃つ。糸はクモ、骨と矢はスケルトン、羽は鶏から。骨粉は作物と苗木を一気に育てる。',
-  'ベッドウォーズ: スタート画面の「ベッドウォーズ」から入る。待合室で R を押して準備完了にし、最初に入った人（ホスト）が T でチーム分け、G で開始する。最大4チームに分かれ、相手のベッドを壊して全員倒せば勝ち。ベッドがある間は倒れても5秒で復活。基地に鉄と金、途中の島に黒鉄、斜めの島にダイヤ、真ん中の島に虚晶と紅炎が湧く。緑の服の商人で買い物、紺の服の鍛冶屋でチーム強化。基地のチェストは同じチームだけが開けられる。置いたブロックしか壊せない。',
+  'ベッドウォーズ: スタート画面の「ベッドウォーズ」から入る。待合室で R を押して準備完了にし、最初に入った人（ホスト）が T でチーム分け、G で開始する。最大4チームに分かれ、相手のベッドを壊して全員倒せば勝ち。ベッドがある間は倒れても5秒で復活。基地に鉄と金、途中の島に黒鉄、斜めの島にダイヤ、外側の斜めの島に月銀、真ん中の島に虚晶と紅炎、真ん中の周りの浮島に天晶が湧く。緑の服の商人で買い物、紺の服の鍛冶屋でチーム強化。基地のチェストは同じチームだけが開けられる。置いたブロックしか壊せない。',
   '水: バケツで置くと水源になり、横に7マスまで流れ、下が空いていれば落ちる。水源を取ると引いていく。水源2つの間は水源になる（無限水源）。汲めるのは水源だけ。',
   '建材: ハーフ（横3つ）・階段（6個）・塀（2段）・柵・扉・跳ね上げ戸・柵の門・はしご・板ガラス・鉄格子。扉などは右クリックで開け閉め（何か持っていても開く。置きたい時はスニーク）。ハーフと階段の半段は歩くだけで登れる。',
   'かまど: 中身はかまどに残り、閉じても誰もいなくても焼け続ける。',
@@ -3062,13 +3096,13 @@ function sendChat(text) {
 // 倒れた・ベッドを壊したなどをサーバーへ伝える。持ち物はこのモード専用で、ブラウザには保存しない
 let bwMode = false, bwState = null, bwTeam = -1, bwOut = false, bwRespawnAt = 0;
 const BW_LOBBY = [0.5, 51, 0.5];
-const BW_SPAWN = BW_DIRS.map(([dx, dz]) => [dx * 96 + 0.5, 31, dz * 96 + 0.5]), BW_BED = BW_DIRS.map(([dx, dz]) => [dx * 105, 31, dz * 105]);
+const BW_SPAWN = BW_DIRS.map(([dx, dz]) => [dx * BW_R + 0.5, 31, dz * BW_R + 0.5]), BW_BED = BW_DIRS.map(([dx, dz]) => [dx * (BW_R + 9), 31, dz * (BW_R + 9)]);
 const BW_TEAM_NAME = ['赤', '青', '緑', '黄'], BW_TEAM_COL = [[0.86, 0.22, 0.2], [0.2, 0.42, 0.9], [0.24, 0.7, 0.28], [0.92, 0.8, 0.2]], BW_TAG = ['#ff7070', '#70a8ff', '#6fdc7a', '#ffe36a'];
 // 各基地に商人（緑の服、買い物）と鍛冶屋（紺の服、チーム強化）。見た目だけで、右クリックで画面が開く
 const BW_NPCS = [];
 BW_DIRS.forEach(([dx, dz]) => { for (const s of [1, -1]) {
-  const x = dx * 96 + dz * 7 * s + 0.5, z = dz * 96 + dx * 7 * s + 0.5;
-  BW_NPCS.push({ kind: s > 0 ? 'trader' : 'smith', x, y: 31, z, yaw: Math.atan2(-(dx * 96 + 0.5 - x), -(dz * 96 + 0.5 - z)), phase: 0, speed: 0, hurt: 0 });
+  const x = dx * BW_R + dz * 7 * s + 0.5, z = dz * BW_R + dx * 7 * s + 0.5;
+  BW_NPCS.push({ kind: s > 0 ? 'trader' : 'smith', x, y: 31, z, yaw: Math.atan2(-(dx * BW_R + 0.5 - x), -(dz * BW_R + 0.5 - z)), phase: 0, speed: 0, hurt: 0 });
 } });
 const bwPlaced = (x, y, z) => { const e = edits.get(ckey(x >> 4, z >> 4)); return !!e && e.has((y * CS + (z & 15)) * CS + (x & 15)); };   // 試合中に誰かが置いたブロックか
 const bwBedTeam = (x, y, z) => BW_BED.findIndex(b => b[0] === x && b[1] === y && b[2] === z);
@@ -3079,7 +3113,7 @@ function bwBreakOK(t) {   // 壊してよいか: 置かれたブロックと、�
   if (t.b === BED && bwBedTeam(t.x, t.y, t.z) >= 0) return bwBedTeam(t.x, t.y, t.z) !== bwTeam && !bwPlaced(t.x, t.y, t.z);
   return bwPlaced(t.x, t.y, t.z);
 }
-const bwPlaceOK = y => bwPlaying() && y >= 1 && y <= 44;
+const bwPlaceOK = y => bwPlaying() && y >= 1 && y <= 48;
 const stackOf = (b, n) => TOOLS[b] ? { b, n: 1, d: TOOLS[b].dur } : { b, n };
 function bwStarter() {   // 木の剣が無ければ渡す。防具の耐久を戻す
   if (!slots.some(st => st && TOOLS[st.b] && TOOLS[st.b].type === 'sword')) insert(stackOf(toolId(0, 3), 1), INV_ORDER);
@@ -3091,7 +3125,7 @@ function bwClear(keepArmor) { for (let i = 0; i < slots.length; i++) if (!(keepA
 function bwDeath(cause) {   // 倒れた: 防具以外を失って待合室へ。復活できるかはサーバーが返す
   if (invOpen) closeInv();   // 開いていたチェストの中身まで消さないように先に閉じる
   if (shopOpen) closeShop();
-  bwClear(true); P.hp = 20; P.st = 20; P.tired = false;
+  bwClear(true); P.hp = 20; P.st = 20; P.tired = false; bwFxClear();
   bwGo(BW_LOBBY); bwRespawnAt = 0;
   send({ t: 'bwdie', cause: cause || '' });
 }
@@ -3100,9 +3134,10 @@ function updateBw() {
   if (!bwMode) return;
   const now = performance.now(), dt = Math.min(0.1, (now - bwLast) / 1000); bwLast = now;
   if (bwRespawnAt && now >= bwRespawnAt) { bwRespawnAt = 0; if (bwTeam >= 0 && !bwOut) { bwGo(BW_SPAWN[bwTeam]); bwStarter(); toast('復活した'); } }
+  bwFx.berserk = Math.max(0, bwFx.berserk - dt); bwFx.swift = Math.max(0, bwFx.swift - dt); bwFx.slow = Math.max(0, bwFx.slow - dt);
   if (bwPlaying() && bwUp().heal && P.hp < 20 && Math.hypot(P.x - BW_SPAWN[bwTeam][0], P.z - BW_SPAWN[bwTeam][2]) < 15) {   // 回復の泉: 自分の基地にいると2.5秒ごとに1回復
     bwHealT += dt;
-    if (bwHealT >= 2.5) { bwHealT = 0; P.hp++; drawStats(); }
+    if (bwHealT >= (bwUp().heal > 1 ? 1.5 : 2.5)) { bwHealT = 0; P.hp++; drawStats(); }
   }
   const el = $('bwhud');
   el.style.display = 'block';
@@ -3122,27 +3157,38 @@ function updateBw() {
     if (s.st === 'end') t += s.win >= 0 ? `${BW_TEAM_NAME[s.win]}チームの勝ち！ あと ${s.cd}` : `引き分け あと ${s.cd}`;
     else if (bwRespawnAt) t += `復活まで ${Math.ceil((bwRespawnAt - now) / 1000)} 秒`;
     else if (bwOut) t += '脱落した（次の試合を待っている）';
+    const fx = [];
+    if (bwFx.berserk > 0) fx.push('狂戦士 ' + Math.ceil(bwFx.berserk) + '秒');
+    if (bwFx.swift > 0) fx.push('俊足 ' + Math.ceil(bwFx.swift) + '秒');
+    if (bwFx.slow > 0) fx.push('凍え ' + Math.ceil(bwFx.slow) + '秒');
+    if (bwFx.barrier > 0) fx.push('バリア ' + bwFx.barrier);
+    if (fx.length) t += '\n' + fx.join(' / ');
   }
   el.textContent = t;
 }
 // 商人の品ぞろえ: [アイテム, 個数, 払う物, 値段]。'a2' などは防具一式（数字は素材。倒れても残る）
 const SHOP = [
   ['ブロック', [[WOOL, 16, IRON_INGOT, 4], [PLANKS, 16, IRON_INGOT, 10], [STONE_BRICK, 16, IRON_INGOT, 16], [GLASS, 8, IRON_INGOT, 8], [DEEPSTONE, 12, GOLD_INGOT, 4], [RUIN_BRICK, 4, DARK_INGOT, 2], [LADDER, 8, IRON_INGOT, 4], [BID(BIDOF(PLANKS), 10), 8, IRON_INGOT, 8], [LAMP, 4, GOLD_INGOT, 2]]],
-  ['剣', [[toolId(1, 3), 1, IRON_INGOT, 10], [toolId(2, 3), 1, GOLD_INGOT, 7], [toolId(4, 3), 1, DIAMOND, 3], [toolId(5, 3), 1, DARK_INGOT, 4], [toolId(6, 3), 1, EMBER, 3], [toolId(7, 3), 1, VOID_GEM, 3]]],
+  ['剣', [[toolId(1, 3), 1, IRON_INGOT, 10], [toolId(2, 3), 1, GOLD_INGOT, 7], [toolId(4, 3), 1, DIAMOND, 3], [toolId(5, 3), 1, DARK_INGOT, 4], [toolId(6, 3), 1, EMBER, 3], [toolId(7, 3), 1, VOID_GEM, 3], [POISON_DAGGER, 1, DARK_INGOT, 3], [VAMP_SWORD, 1, MOON_SILVER, 4], [SKY_SWORD, 1, SKY_GEM, 5]]],
   ['バット', [[KB_STICK, 1, GOLD_INGOT, 4], [HOMERUN_BAT, 1, DIAMOND, 2]]],
-  ['特別な武器', [[EMBER_SWORD, 1, EMBER, 6], [ERUPT_HAMMER, 1, EMBER, 5], [FIRE_STAFF, 1, EMBER, 4], [EMBER_BOW, 1, EMBER, 4], [VOID_BLADE, 1, VOID_GEM, 4], [THUNDER_STAFF, 1, VOID_GEM, 5], [VOID_STAFF, 1, VOID_GEM, 3]]],
+  ['特別な武器', [[EMBER_SWORD, 1, EMBER, 6], [ERUPT_HAMMER, 1, EMBER, 5], [FIRE_STAFF, 1, EMBER, 4], [EMBER_BOW, 1, EMBER, 4], [VOID_BLADE, 1, VOID_GEM, 4], [THUNDER_STAFF, 1, VOID_GEM, 5], [VOID_STAFF, 1, VOID_GEM, 3], [ICE_STAFF, 1, MOON_SILVER, 3], [HOOK, 1, SKY_GEM, 3]]],
   ['防具一式（倒れても残る）', [['a2', 1, GOLD_INGOT, 12], ['a4', 1, DIAMOND, 6], ['a5', 1, DARK_INGOT, 8], ['a6', 1, EMBER, 8], ['a7', 1, VOID_GEM, 8], [SHIELD, 1, GOLD_INGOT, 4]]],
   ['道具', [[toolId(0, 0), 1, IRON_INGOT, 10], [toolId(2, 0), 1, GOLD_INGOT, 3], [toolId(4, 0), 1, DIAMOND, 2], [toolId(1, 1), 1, IRON_INGOT, 10], [toolId(2, 1), 1, GOLD_INGOT, 3], [SHEARS, 1, IRON_INGOT, 20]]],
   ['弓矢', [[BOW, 1, GOLD_INGOT, 12], [ARROW, 8, GOLD_INGOT, 2]]],
-  ['テクニカル', [[BRIDGE_STAFF, 1, DIAMOND, 2], [WING, 1, DIAMOND, 4], [AIRSTRIKE, 1, EMBER, 3], [BOMB, 1, GOLD_INGOT, 4], [WARP_ORB, 1, DARK_INGOT, 2], [WATER_BUCKET, 1, GOLD_INGOT, 2]]],
+  ['テクニカル', [[BRIDGE_STAFF, 1, DIAMOND, 2], [WING, 1, DIAMOND, 4], [AIRSTRIKE, 1, EMBER, 3], [BOMB, 1, GOLD_INGOT, 4], [WARP_ORB, 1, DARK_INGOT, 2], [WATER_BUCKET, 1, GOLD_INGOT, 2], [WALL_KIT, 1, IRON_INGOT, 24]]],
+  ['薬・お守り', [[SWIFT, 1, DIAMOND, 2], [BARRIER, 1, MOON_SILVER, 2], [BERSERK, 1, SKY_GEM, 2], [TOTEM, 1, MOON_SILVER, 5]]],
   ['食べ物', [[GOLDEN_APPLE, 1, GOLD_INGOT, 3], [BREAD, 3, IRON_INGOT, 4]]],
 ];
 // 鍛冶屋のチーム強化: [種類, 名前, 説明, 見本のアイコン, 払う物, 段階ごとの値段]
 const UPSHOP = [
   ['forge', '資源の強化', '鉄と金が速く湧く\nLv3 ダイヤも湧く / Lv5 紅炎と虚晶も', IRON_BLOCK, DIAMOND, [2, 4, 6, 8, 12]],
-  ['sharp', '鋭い刃', 'チーム全員の攻撃力 +2', toolId(4, 3), DIAMOND, [4]],
-  ['prot', '守りの加護', 'チーム全員のダメージを減らす', armorId(4, 1), DARK_INGOT, [3, 6]],
-  ['heal', '回復の泉', '自分の基地にいると少しずつ回復', GOLDEN_APPLE, DARK_INGOT, [5]],
+  ['sharp', '鋭い刃', 'チーム全員の攻撃力\n1段階ごとに +1', toolId(4, 3), DIAMOND, [3, 5, 8]],
+  ['prot', '守りの加護', 'チーム全員のダメージを\n1段階ごとに8%分減らす', armorId(4, 1), DARK_INGOT, [3, 5, 8, 12]],
+  ['heal', '回復の泉', '自分の基地にいると回復\nLv2 でさらに速く', GOLDEN_APPLE, DARK_INGOT, [5, 9]],
+  ['tower', '防衛塔', '基地に入った敵を2秒ごとに撃つ\nダメージ 2 / 3 / 4', toolId(2, 0), MOON_SILVER, [3, 5, 8]],
+  ['alarm', '警報の鐘', '敵が基地に近づくと\nチームに知らせる', CLOCK, MOON_SILVER, [2]],
+  ['bed', 'ベッドの結界', 'ベッドを壊されても耐える\n（買った回数ぶん。最大3）', BED, MOON_SILVER, [3, 5, 7]],
+  ['revive', '素早い復活', '復活までの時間 5秒 →\n3秒 → 1秒', TOTEM, SKY_GEM, [2, 4]],
 ];
 let shopOpen = false, shopKind = 'item';
 const countOf = b => INV_ORDER.reduce((a, i) => a + (slots[i] && slots[i].b === b ? slots[i].n : 0), 0);
@@ -3174,7 +3220,7 @@ function buyUp(u) {
   refreshUI(); renderShop();
 }
 function renderShop() {
-  const CUR = [IRON_INGOT, GOLD_INGOT, DIAMOND, DARK_INGOT, EMBER, VOID_GEM], SHORT = ['鉄', '金', 'ダイヤ', '黒鉄', '紅炎', '虚晶'];
+  const CUR = [IRON_INGOT, GOLD_INGOT, DIAMOND, DARK_INGOT, EMBER, VOID_GEM, MOON_SILVER, SKY_GEM], SHORT = ['鉄', '金', 'ダイヤ', '黒鉄', '紅炎', '虚晶', '月銀', '天晶'];
   $('shoptitle').textContent = shopKind === 'up' ? '鍛冶屋（チーム強化）' : shopKind === 'team' ? 'チーム分け' : 'ショップ';
   $('shopcur').textContent = shopKind === 'team' ? '' : CUR.map((b, i) => SHORT[i] + ' ' + countOf(b)).join('  ');
   const box = $('shoplist'); box.innerHTML = '';
@@ -3229,6 +3275,51 @@ function bwShopAim() {   // 照準が合っている商人・鍛冶屋（4.5ブ�
     const vx = n.x - P.x, vy = n.y + 1 - ey, vz = n.z - P.z, t = vx * d[0] + vy * d[1] + vz * d[2];
     return t > 0 && t < 4.5 && Math.hypot(vx - d[0] * t, vy - d[1] * t, vz - d[2] * t) < 0.7;
   }) || null;
+}
+// ---- 薬・お守り・新しい武器（ベッドウォーズ） ----
+// bwFx: 今かかっている効果。berserk・swift・slow は残り秒数、barrier は残りの吸収量
+const bwFx = { berserk: 0, swift: 0, slow: 0, barrier: 0 };
+const bwFxClear = () => { bwFx.berserk = bwFx.swift = bwFx.slow = bwFx.barrier = 0; };
+const bwSpeed = () => (bwFx.swift > 0 ? 1.4 : 1) * (bwFx.slow > 0 ? 0.5 : 1);
+let hookCd = 0, iceCd = 0;
+function useSpecial2(st) {   // 使ったら true
+  const d = lookDir(), eat = () => { if (--st.n <= 0) slots[sel] = null; refreshUI(); placeCd = 0.6; };
+  if (st.b === BERSERK) { bwFx.berserk = 20; eat(); toast('狂戦士の薬: 20秒間 攻撃力+3'); return true; }
+  if (st.b === SWIFT) { bwFx.swift = 25; eat(); toast('俊足の薬: 25秒間 足が速く、高く跳べる'); return true; }
+  if (st.b === BARRIER) { bwFx.barrier = 10; eat(); toast('守りの薬: ダメージを10まで肩代わりするバリア'); return true; }
+  if (st.b === WALL_KIT) {   // 即席の壁: 2マス先に、幅5×高さ3の石レンガの壁
+    const ax = Math.abs(d[0]) > Math.abs(d[2]), sx = ax ? Math.sign(d[0]) : 0, sz = ax ? 0 : Math.sign(d[2]);
+    const x0 = Math.floor(P.x) + sx * 2, y0 = Math.floor(P.y + 0.01), z0 = Math.floor(P.z) + sz * 2, l = [];
+    if (dim === 3 && !bwPlaceOK(y0 + 2)) { placeCd = 0.4; return true; }
+    for (let w = -2; w <= 2; w++) for (let h = 0; h < 3; h++) { const x = x0 + (ax ? 0 : w), z = z0 + (ax ? w : 0), b = getBlock(x, y0 + h, z); if ((b === AIR || isWater(b)) && !occupied(x, y0 + h, z)) l.push([x, y0 + h, z, STONE_BRICK, b]); }
+    if (!l.length) { placeCd = 0.4; return true; }
+    netSets(l); eat(); return true;
+  }
+  if (st.b === ICE_STAFF) {   // 氷の杖: 当たった相手の足を4秒間遅くする弾（ダメージ3）
+    if (iceCd > 0) return true;
+    iceCd = 1.2; placeCd = 0.4;
+    launchArrow(P.x + d[0] * 0.6, eyeY() - 0.1 + d[1] * 0.6, P.z + d[2] * 0.6, d[0] * 28, d[1] * 28, d[2] * 28, 3, 0, 7);
+    useTool(); return true;
+  }
+  if (st.b === HOOK) {   // 引き寄せの鎖: 狙った相手（24ブロック以内、壁越しは不可）を自分の方へ引っぱる
+    if (hookCd > 0) { toast('引き寄せの鎖はあと ' + Math.ceil(hookCd) + ' 秒'); placeCd = 0.4; return true; }
+    const ey = eyeY(), wall = wallDist(24);
+    let best = null, bt = wall;
+    for (const [id, p] of others) {
+      if (p.ty < -50 || (dim === 3 && p.team === bwTeam)) continue;
+      const vx = p.x - P.x, vy = p.y + 0.9 - ey, vz = p.z - P.z, t = vx * d[0] + vy * d[1] + vz * d[2];
+      if (t > 0 && t < bt && Math.hypot(vx - d[0] * t, vy - d[1] * t, vz - d[2] * t) < 1.1) { bt = t; best = id; }
+    }
+    placeCd = 0.4;
+    if (best === null) { toast('相手に狙いが合っていない'); return true; }
+    hookCd = 6;
+    const o = others.get(best), hx = P.x - o.x, hz = P.z - o.z, hl = Math.hypot(hx, hz) || 1, v = Math.min(90, Math.max(0, hl - 1.5) * 6);
+    for (let t = 1; t < bt; t += 0.5) parts.push({ x: P.x + d[0] * t, y: ey + d[1] * t, z: P.z + d[2] * t, vx: 0, vy: 0, vz: 0, life: 0.4, col: [0.7, 0.7, 0.75] });
+    o.hurt = 0.3;
+    send({ t: 'hit', id: best, dmg: 1, kx: hx / hl * v, kz: hz / hl * v, ky: 6, ranged: 1 });
+    useTool(); return true;
+  }
+  return false;
 }
 // ---- 特殊な道具（ベッドウォーズのショップで買える） ----
 let wingCd = 0, thunderCd = 0, fireCd = 0;
@@ -3437,7 +3528,7 @@ const NET = {
       if (MOBS[mb.kind].blink) { mb.angry = true; mb.blinkT = 1; blinkMob(mb, mb.x, mb.y, mb.z, 5, 9); }   // カスミ: 殴られると怒って、いったん遠くへ飛ぶ
     }
   },
-  hurt(m) { const inv = P.inv > 0; hurtMe(m.dmg, m.kx, m.kz, m.cause, m.pierce || 0); if (m.ky && !inv) P.vy = m.ky; },   // ky: バットで打ち上げられた
+  hurt(m) { const inv = P.inv > 0; hurtMe(m.dmg, m.kx, m.kz, m.cause, m.pierce || 0); if (m.ky && !inv) P.vy = m.ky; if (m.slow && !inv) bwFx.slow = m.slow; },   // ky: バットで打ち上げられた
   arrow(m) { arrows.push({ x: m.x, y: m.y, z: m.z, vx: m.vx, vy: m.vy, vz: m.vz, dmg: 0, mob: 0, kind: m.k || 0, mine: false, age: 0, stuck: 0 }); },   // 他の人・他の人が動かすモブの矢（見た目だけ）
   wantspawn(m) { pickSpawn(m.kind); },
   chat(m) { addChat(m.name, m.text); },
@@ -3450,7 +3541,7 @@ const NET = {
     if (me) { bwTeam = me[1]; bwOut = !!me[2]; }
   },
   bwstart(m) {   // 試合開始: チームの島へ。持ち物は空から
-    bwTeam = m.team; bwOut = false; bwRespawnAt = 0;
+    bwTeam = m.team; bwOut = false; bwRespawnAt = 0; bwFxClear();
     bwClear(false); bwStarter(); bwGo(BW_SPAWN[bwTeam]);
     toast(`試合開始！ あなたは${BW_TEAM_NAME[bwTeam]}チーム。相手のベッドを壊そう`);
   },
@@ -3839,8 +3930,9 @@ function attack() {
     const mb = mobs.get(hit);
     if (mb.kind === 'sheep') { if (!mb.sheared) { mb.sheared = true; send({ t: 'shear', id: hit }); useTool(); } return true; }
   }
-  const tool = heldTool(), dmg = (tool ? tool.dmg : 1) + (bwUp().sharp ? 2 : 0), l = Math.hypot(d[0], d[2]) || 1, kb = tool && tool.kb || 6;   // ベッドウォーズの「鋭い刃」: +2
-  send({ t: isMob ? 'mhit' : 'hit', id: hit, dmg, kx: d[0] / l * kb, kz: d[2] / l * kb, ky: tool && tool.ky || 0, burn: fullSet(6) || (tool && tool.burn) ? 1 : 0 });   // 紅炎の全身・紅炎の大剣: 殴った相手が燃える
+  const tool = heldTool(), dmg = (tool ? tool.dmg : 1) + (bwUp().sharp || 0) + (bwFx.berserk > 0 ? 3 : 0), l = Math.hypot(d[0], d[2]) || 1, kb = tool && tool.kb || 6;   // ベッドウォーズの「鋭い刃」: +2
+  send({ t: isMob ? 'mhit' : 'hit', id: hit, dmg, kx: d[0] / l * kb, kz: d[2] / l * kb, ky: tool && tool.ky || 0, h: slots[sel] ? slots[sel].b : 0, burn: fullSet(6) || (tool && tool.burn) ? 1 : 0 });   // 紅炎の全身・紅炎の大剣: 殴った相手が燃える
+  if (tool && tool.vamp && !isMob && P.hp < 20) { P.hp = Math.min(20, P.hp + tool.vamp); drawStats(); }   // 吸血の剣
   if (tool) useTool();
   return true;
 }
@@ -3859,6 +3951,10 @@ function hurtMe(dmg, kx, kz, cause, pierce = 0) {   // pierce: 防具の効き�
     P.inv = 0.3; return;
   }
   dmg = armorReduce(dmg, pierce);
+  if (bwFx.barrier > 0) {   // 守りの薬のバリアが先に受ける
+    const a = Math.min(bwFx.barrier, dmg); bwFx.barrier -= a; dmg -= a;
+    if (dmg <= 0) { P.inv = 0.3; P.kbx = kx * 0.5; P.kbz = kz * 0.5; return; }
+  }
   P.inv = 0.3; P.kbx = kx; P.kbz = kz;   // 無敵時間は攻撃の間隔（0.35秒）より短く。長いと連打の半分が消える
   if (P.ground && (kx || kz)) P.vy = 5;   // 燃えている時のダメージ（ノックバック無し）では跳ねない
   damage(dmg, cause);
@@ -4032,7 +4128,7 @@ function updateArrows(dt) {
     const steps = Math.max(1, Math.ceil(Math.hypot(a.vx, a.vy, a.vz) * dt / 0.3)), h = dt / steps;
     let gone = false;
     for (let s = 0; s < steps && !gone; s++) {
-      if (a.kind !== 2 && a.kind !== 4 && a.kind !== 5) a.vy -= 20 * h;   // 岩・杖の弾・火球はまっすぐ飛ぶ
+      if (a.kind !== 2 && a.kind !== 4 && a.kind !== 5 && a.kind !== 7) a.vy -= 20 * h;   // 岩・杖の弾・火球はまっすぐ飛ぶ
       const nx = a.x + a.vx * h, ny = a.y + a.vy * h, nz = a.z + a.vz * h;
       if (solid(getBlock(Math.floor(nx), Math.floor(ny), Math.floor(nz)))) {   // ブロックに刺さる
         if (a.kind === 1) { if (a.mine) warpTo(a.x, a.y, a.z); gone = true; break; }   // ワープ玉: 落ちた場所へ移動
@@ -4040,7 +4136,7 @@ function updateArrows(dt) {
           if (a.mine) { if (a.kind === 2) rockBoom(a.x, a.y, a.z); else arrowBoom(a.x, a.y, a.z); }
           gone = true; break;
         }
-        if (a.kind === 4) { gone = true; break; }   // 杖の弾は消える
+        if (a.kind === 4 || a.kind === 7) { gone = true; break; }   // 杖の弾は消える
         if (a.kind === 5 || a.kind === 6) { if (a.mine) fireBoom(a.x, a.y, a.z); gone = true; break; }   // 火球・爆撃の爆弾: 爆発（ブロックは壊さない）
         a.stuck = 3;
         if (a.mine && !a.mob && Math.random() < 0.7) send({ t: 'drop', b: ARROW, n: 1, x: a.x, y: a.y, z: a.z, vx: 0, vy: 0, vz: 0 });   // 7割は拾い直せる
@@ -4060,7 +4156,7 @@ function updateArrows(dt) {
         if (!gone) for (const [id, p] of others) {
           if (p.ty < -50 || !hitBox(p.x, p.y, p.z, 0.35, 1.8)) continue;
           if (a.mob) send({ t: 'mattack', id: a.mob, target: id, ranged: 1 });
-          else { p.hurt = 0.3; send({ t: 'hit', id, dmg: a.dmg, kx, kz, ranged: 1 }); }
+          else { p.hurt = 0.3; send({ t: 'hit', id, dmg: a.dmg, kx, kz, ranged: 1, slow: a.kind === 7 ? 1 : 0 }); }
           gone = true; break;
         }
         if (!gone && !a.mob) for (const [id, m] of mobs) {
@@ -4086,6 +4182,7 @@ function drawArrows() {
     if (a.kind === 2) { o = pushBox(o, a.x, a.y, a.z, a.age * 5, [0, 0, 0], [0.8, 0.8, 0.8], [0, 0, 0], a.age * 3, [0.46, 0.44, 0.42], [0.34, 0.32, 0.30]); boxes++; continue; }   // 岩
     if (a.kind === 4) { o = pushBox(o, a.x, a.y, a.z, fxT * 8, [0, 0, 0], [0.18, 0.18, 0.18], [0, 0, 0], fxT * 6, [0.92, 0.82, 1.0], [0.66, 0.42, 0.96]); boxes++; continue; }   // 杖の弾
     if (a.kind === 5) { o = pushBox(o, a.x, a.y, a.z, fxT * 9, [0, 0, 0], [0.4, 0.4, 0.4], [0, 0, 0], fxT * 7, [1.0, 0.72, 0.2], [0.95, 0.36, 0.12]); boxes++; continue; }   // 火球
+    if (a.kind === 7) { o = pushBox(o, a.x, a.y, a.z, fxT * 8, [0, 0, 0], [0.22, 0.22, 0.22], [0, 0, 0], fxT * 6, [0.9, 0.97, 1.0], [0.5, 0.8, 1.0]); boxes++; continue; }   // 氷の弾
     if (a.kind === 6) { o = pushBox(o, a.x, a.y, a.z, 0, [0, 0, 0], [0.5, 0.7, 0.5], [0, 0, 0], 0, [0.2, 0.2, 0.22], [0.5, 0.12, 0.1]); boxes++; continue; }   // 爆撃の爆弾
     const yaw = Math.atan2(-a.vx, -a.vz), pitch = Math.atan2(a.vy, Math.hypot(a.vx, a.vz));
     o = pushBox(o, a.x, a.y, a.z, yaw, [0, 0, 0], [0.05, 0.05, 0.7], [0, 0, 0.3], pitch, ARROW_C, ARROW_C);      // 軸（先端が今の位置）
