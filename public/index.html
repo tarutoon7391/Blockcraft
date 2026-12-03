@@ -1909,7 +1909,7 @@ function damage(v, cause) {
   drawStats();
 }
 function updateStats(dt) {
-  hammerCd = Math.max(0, hammerCd - dt); bladeCd = Math.max(0, bladeCd - dt); wingCd = Math.max(0, wingCd - dt); hookCd = Math.max(0, hookCd - dt); iceCd = Math.max(0, iceCd - dt); thunderCd = Math.max(0, thunderCd - dt); fireCd = Math.max(0, fireCd - dt);
+  hammerCd = Math.max(0, hammerCd - dt); bladeCd = Math.max(0, bladeCd - dt); wingCd = Math.max(0, wingCd - dt); hookCd = Math.max(0, hookCd - dt); iceCd = Math.max(0, iceCd - dt); appleCd = Math.max(0, appleCd - dt); foodCd = Math.max(0, foodCd - dt); thunderCd = Math.max(0, thunderCd - dt); fireCd = Math.max(0, fireCd - dt);
   if ((P.y < -24 || (dim === 3 && P.y < 8)) && !deathHome) { P.inv = 0; damage(100, '奈落'); }   // ベッドウォーズは島より下に落ちたら倒れる
   if (deathHome) { P.vy = 0; P.y = Math.max(P.y, -20); }   // 地上へ戻るのを待つ間は落ち続けない   // 虚空の世界で島から落ちた
   // 落下ダメージ: 着地速度から落ちた高さを逆算して、3ブロックを超えた分だけ減る
@@ -2175,7 +2175,14 @@ function useItem() {
     return;
   }
   if (st && FOOD[st.b]) {
-    if (P.hp < 20) { P.hp = Math.min(20, P.hp + (dim === 3 && st.b === GOLDEN_APPLE ? 10 : FOOD[st.b])); if (--st.n <= 0) slots[sel] = null; refreshUI(); drawStats(); placeCd = 0.6; }
+    if (P.hp < 20) {
+      if (dim === 3) {   // ベッドウォーズ: 食べ物は続けて食べられない（金のリンゴ20秒、ほかは6秒）
+        const gold = st.b === GOLDEN_APPLE, left = (gold ? appleCd : foodCd);
+        if (left > 0) { toast((gold ? '金のリンゴ' : '食べ物') + 'はあと ' + Math.ceil(left) + ' 秒'); placeCd = 0.5; return; }
+        if (gold) appleCd = 20; else foodCd = 6;
+      }
+      P.hp = Math.min(20, P.hp + (dim === 3 && st.b === GOLDEN_APPLE ? 10 : FOOD[st.b])); if (--st.n <= 0) slots[sel] = null; refreshUI(); drawStats(); placeCd = 0.6;
+    }
     return;
   }
   if (!target) return;
@@ -3162,6 +3169,8 @@ function updateBw() {
     if (bwFx.swift > 0) fx.push('俊足 ' + Math.ceil(bwFx.swift) + '秒');
     if (bwFx.slow > 0) fx.push('凍え ' + Math.ceil(bwFx.slow) + '秒');
     if (bwFx.barrier > 0) fx.push('バリア ' + bwFx.barrier);
+    if (appleCd > 0) fx.push('金リンゴ待ち ' + Math.ceil(appleCd) + '秒');
+    if (foodCd > 0) fx.push('食べ物待ち ' + Math.ceil(foodCd) + '秒');
     if (fx.length) t += '\n' + fx.join(' / ');
   }
   el.textContent = t;
@@ -3281,7 +3290,7 @@ function bwShopAim() {   // 照準が合っている商人・鍛冶屋（4.5ブ�
 const bwFx = { berserk: 0, swift: 0, slow: 0, barrier: 0 };
 const bwFxClear = () => { bwFx.berserk = bwFx.swift = bwFx.slow = bwFx.barrier = 0; };
 const bwSpeed = () => (bwFx.swift > 0 ? 1.4 : 1) * (bwFx.slow > 0 ? 0.5 : 1);
-let hookCd = 0, iceCd = 0;
+let hookCd = 0, iceCd = 0, appleCd = 0, foodCd = 0;
 function useSpecial2(st) {   // 使ったら true
   const d = lookDir(), eat = () => { if (--st.n <= 0) slots[sel] = null; refreshUI(); placeCd = 0.6; };
   if (st.b === BERSERK) { bwFx.berserk = 20; eat(); toast('狂戦士の薬: 20秒間 攻撃力+3'); return true; }
@@ -3730,7 +3739,7 @@ function updateTags() {
     const x = p.x, y = p.y + 2.1, z = p.z;
     const w = M[3] * x + M[7] * y + M[11] * z + M[15];
     const far = Math.hypot(p.x - P.x, p.z - P.z) > 60;
-    if (w < 0.2 || far || p.ty < -50) { p.el.style.display = 'none'; continue; }
+    if (w < 0.2 || far || p.ty < -50 || p.sn) { p.el.style.display = 'none'; continue; }   // スニーク中の人の名前は見えない
     const sx = (M[0] * x + M[4] * y + M[8] * z + M[12]) / w, sy = (M[1] * x + M[5] * y + M[9] * z + M[13]) / w;
     p.el.style.display = 'block';
     p.el.style.left = ((sx * 0.5 + 0.5) * innerWidth) + 'px';
