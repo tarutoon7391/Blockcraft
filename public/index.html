@@ -3154,7 +3154,7 @@ const bwPlaying = () => bwState && bwState.st === 'play' && bwTeam >= 0 && !bwOu
 const bwUp = () => (dim === 3 && bwState && bwState.up && bwTeam >= 0 && bwState.up[bwTeam]) || {};   // 自分のチームの強化
 function bwBreakOK(t) {   // 壊してよいか: 置かれたブロックと、相手のベッドだけ
   if (!bwPlaying()) return false;
-  if (t.b === BED && bwBedTeam(t.x, t.y, t.z) >= 0) return bwBedTeam(t.x, t.y, t.z) !== bwTeam && !bwPlaced(t.x, t.y, t.z);
+  if (t.b === BED && bwBedTeam(t.x, t.y, t.z) >= 0) return bwBedTeam(t.x, t.y, t.z) !== bwTeam;   // 結界で戻ってきたベッドは「変更の跡」が付いているので、置かれたかどうかは見ない
   return bwPlaced(t.x, t.y, t.z);
 }
 const bwPlaceOK = y => bwPlaying() && y >= 1 && y <= 48;
@@ -4341,7 +4341,7 @@ function explode(x, y, z, r, mobId) {
     if (Math.hypot(dx, dy, dz) > r - Math.random() * 0.8) continue;   // ふちは少しガタつかせる
     const bx = f(x) + dx, by = f(y) + dy, bz = f(z) + dz, b = getBlock(bx, by, bz);
     if (by < 1 || by >= H || b === AIR || isWater(b) || b === CORE || b === VOID_PORTAL) continue;
-    if (dim === 3 && !bwPlaced(bx, by, bz)) continue;   // ベッドウォーズ: マップとベッドは爆発でも壊れない
+    if (dim === 3 && (!bwPlaced(bx, by, bz) || bwBedTeam(bx, by, bz) >= 0)) continue;   // ベッドウォーズ: マップとベッドは爆発でも壊れない
     if (b === BEDROCK) {   // 岩盤: 10% で割れて、岩盤ブロックを落とす（それ以外はびくともしない）
       if (Math.random() < 0.1) netSet(bx, by, bz, AIR, BEDROCK, [BEDROCK]);
       continue;
