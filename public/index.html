@@ -181,7 +181,7 @@ const STICK = 100, COAL = 101, IRON_INGOT = 102, GOLD_INGOT = 103, DIAMOND = 104
   GUNPOWDER = 147, WARP_ORB = 148, GUIDE_EYE = 149,
   GLOW_DUST = 150, DARK_INGOT = 151, EMBER = 152, VOID_GEM = 153,   // 地底の素材
   OKA_CORE = 154, EMBER_SWORD = 155, ERUPT_HAMMER = 156, EMBER_BOW = 157, VOID_BLADE = 158, VOID_STAFF = 159, VOID_CLOAK = 160,
-  FIRE_STAFF = 161, AIRSTRIKE = 162, WING = 163, BRIDGE_STAFF = 164, THUNDER_STAFF = 165, KB_STICK = 166;   // ベッドウォーズのショップの特殊な道具   // おかかっぱの核と特別装備   // 防具は 300 番台
+  FIRE_STAFF = 161, AIRSTRIKE = 162, WING = 163, BRIDGE_STAFF = 164, THUNDER_STAFF = 165, KB_STICK = 166, HOMERUN_BAT = 167;   // ベッドウォーズのショップの特殊な道具   // おかかっぱの核と特別装備   // 防具は 300 番台
 // ツールは 200 + ランク*10 + 種類
 const NAME = ['', '草ブロック', '土', '石', '砂', '水', '原木', '葉', '雪', '岩盤', '氷', 'サボテン', '雪の草ブロック', '針葉樹の葉', '砂岩'];
 // [上面, 側面, 底面]
@@ -361,12 +361,14 @@ TOOLS[VOID_BLADE] = { type: 'sword', tier: 7, speed: 1, dur: 1600, lvl: 0, dmg: 
 TOOLS[VOID_STAFF] = { type: 'staff', tier: 7, speed: 1, dur: 600, lvl: 0, dmg: 1 };        // 右クリックで光の弾
 ARMOR[VOID_CLOAK] = { part: 1, tier: 7, def: 9, dur: 16 * 30 };                            // 胴。2割で攻撃を無効にする
 const isBow = b => b === BOW || b === EMBER_BOW;
-Object.assign(NAME, { [FIRE_STAFF]: '火球の杖', [AIRSTRIKE]: '爆撃の笛', [WING]: '風の翼', [BRIDGE_STAFF]: '橋の杖', [THUNDER_STAFF]: '雷の杖', [KB_STICK]: '吹き飛ばしの棒' });
+Object.assign(NAME, { [FIRE_STAFF]: '火球の杖', [AIRSTRIKE]: '爆撃の笛', [WING]: '風の翼', [BRIDGE_STAFF]: '橋の杖', [THUNDER_STAFF]: '雷の杖', [KB_STICK]: 'バット', [HOMERUN_BAT]: 'ホームランバット' });
 TOOLS[FIRE_STAFF] = { type: 'staff', tier: 6, speed: 1, dur: 12, lvl: 0, dmg: 1 };
 TOOLS[THUNDER_STAFF] = { type: 'staff', tier: 7, speed: 1, dur: 10, lvl: 0, dmg: 1 };
 TOOLS[BRIDGE_STAFF] = { type: 'staff', tier: 4, speed: 1, dur: 4, lvl: 0, dmg: 1 };
 TOOLS[WING] = { type: 'wing', tier: 4, speed: 1, dur: 12, lvl: 0, dmg: 1 };
-TOOLS[KB_STICK] = { type: 'sword', tier: 0, speed: 1, dur: 60, lvl: 0, dmg: 2, kb: 2.5 };   // 当てた相手を大きく吹き飛ばす
+// バット: 殴った相手を吹き飛ばす。kb=横に飛ばす強さ（普通の攻撃は6）、ky=上に飛ばす強さ。耐久が使える回数
+TOOLS[KB_STICK] = { type: 'bat', tier: 0, speed: 1, dur: 3, lvl: 0, dmg: 2, kb: 16, ky: 7 };        // ちょっと飛ばす。3回まで
+TOOLS[HOMERUN_BAT] = { type: 'bat', tier: 3, speed: 1, dur: 1, lvl: 0, dmg: 3, kb: 80, ky: 13 };    // めっちゃ飛ばす。1回きり
 // 流れる水（第9弾）: 1800 + 段階。1〜7=流れている水（数字が大きいほど水源から遠くて浅い）、8=落ちている水。WATER(5) は水源
 const FLOW = 1800, FALL = FLOW + 8;
 const isWater = b => b === WATER || (b > FLOW && b <= FALL);
@@ -751,6 +753,7 @@ function arenaBlock(x, y, z) {
   for (const [dx, dz] of BW_DIRS) {
     const cx = dx * 96, cz = dz * 96;
     if (y === 31 && x === cx + dx * 9 && z === cz + dz * 9) return 35;   // ベッド（外側）
+    if (y === 31 && x === cx + dx * 4 + dz * 4 && z === cz + dz * 4 + dx * 4) return 45;   // チームのチェスト（同じチームだけ開けられる）
     let b = isl(cx, cz, 14, 1);          // 基地
     if (b >= 0) return y === 30 && x === cx - dx * 6 && z === cz - dz * 6 ? 36 : b;   // 鉄ブロックの所に鉄と金が湧く
     b = isl(dx * 50, dz * 50, 7, 62);    // 中継の島（黒鉄）
@@ -1610,7 +1613,9 @@ const SPR = {}, SPR_IDS = [];
   mk(BRIDGE_STAFF, staffSpr([255, 255, 255], [120, 200, 240]));
   mk(AIRSTRIKE, set => { for (let x = 3; x <= 12; x++) for (let y = 6; y <= 10; y++) set(x, y, y === 6 ? [255, 150, 90] : x > 10 ? [120, 30, 20] : [220, 70, 36]); set(13, 7, [60, 60, 66]); set(13, 8, [60, 60, 66]); set(5, 5, [40, 40, 46]); set(8, 5, [40, 40, 46]); });
   mk(WING, set => { each((x, y) => { const d = Math.hypot(x - 2, y - 13); if (d > 4 && d < 13 && y < 13 - (x - 2) * 0.25 && x > 2) set(x, y, Math.floor(d) % 3 === 0 ? [170, 190, 220] : [240, 246, 255]); }); });
-  mk(KB_STICK, set => { for (let i = 0; i < 12; i++) { set(2 + i, 13 - i, [200, 150, 70]); set(3 + i, 13 - i, [150, 100, 40]); } set(13, 1, [255, 240, 150]); set(14, 2, [255, 240, 150]); set(12, 2, [255, 240, 150]); });
+  const batSpr = (c1, c2, c3) => set => { for (let i = 0; i < 12; i++) { const w = i > 5 ? 1 : 0; for (let k = -w; k <= w + 1; k++) set(2 + i + k, 13 - i, k === w + 1 ? c2 : c1); } set(1, 14, c3); set(2, 14, c3); set(1, 13, c3); };
+  mk(KB_STICK, batSpr([206, 160, 96], [150, 108, 60], [70, 50, 30]));
+  mk(HOMERUN_BAT, batSpr([255, 214, 80], [214, 150, 30], [200, 40, 40]));
   // ---- おかかっぱの核と特別装備 ----
   mk(OKA_CORE, set => { each((x, y) => { const d = Math.hypot(x - 7.5, y - 8.5); if (d < 6) set(x, y, d < 2.2 ? [220, 255, 200] : d < 4 ? [110, 190, 90] : [60, 110, 52]); }); for (let x = 4; x <= 11; x++) set(x, 2, [226, 226, 216]); for (let x = 5; x <= 10; x++) set(x, 3, [196, 196, 186]); });
   mk(EMBER_SWORD, set => {   // 幅の広い大剣
@@ -2161,7 +2166,7 @@ function updateInteract(dt) {
     const tool = heldTool(), need = breakTime(target.b, tool);
     if (breakT >= need) {
       breakBlock(target.x, target.y, target.z, target.b, tool);   // ドロップはサーバーが出す
-      if (tool && tool.type !== 'shield' && tool.type !== 'bow' && !isPlant(target.b) && !isTorch(target.b)) useTool();
+      if (tool && tool.type !== 'shield' && tool.type !== 'bow' && tool.type !== 'bat' && !isPlant(target.b) && !isTorch(target.b)) useTool();
       breakT = 0; breakKey = '';
     } else if (need < Infinity) prog = breakT / need;
   } else { breakT = 0; breakKey = ''; }
@@ -2685,7 +2690,7 @@ for (const text of ['ツールは板材を 丸石・鉄インゴット・金イ�
   'ブロック（鉄・金・ダイヤ・石炭）は、1個置くと9個に戻せる。',
   'かまど追加分: 砂→ガラス / 粘土→レンガ / じゃがいも→焼きじゃがいも。苗木とリンゴは葉を壊すと時々落ちる。羊毛は羊から。',
   '弓: 矢を持って右クリック長押しで引き、離すと撃つ。糸はクモ、骨と矢はスケルトン、羽は鶏から。骨粉は作物と苗木を一気に育てる。',
-  'ベッドウォーズ: スタート画面の「ベッドウォーズ」から入る。待合室で R を押して準備完了にし、最初に入った人（ホスト）が T でチーム分け、G で開始する。最大4チームに分かれ、相手のベッドを壊して全員倒せば勝ち。ベッドがある間は倒れても5秒で復活。基地に鉄と金、途中の島に黒鉄、斜めの島にダイヤ、真ん中の島に虚晶と紅炎が湧く。緑の服の商人で買い物、紺の服の鍛冶屋でチーム強化。置いたブロックしか壊せない。',
+  'ベッドウォーズ: スタート画面の「ベッドウォーズ」から入る。待合室で R を押して準備完了にし、最初に入った人（ホスト）が T でチーム分け、G で開始する。最大4チームに分かれ、相手のベッドを壊して全員倒せば勝ち。ベッドがある間は倒れても5秒で復活。基地に鉄と金、途中の島に黒鉄、斜めの島にダイヤ、真ん中の島に虚晶と紅炎が湧く。緑の服の商人で買い物、紺の服の鍛冶屋でチーム強化。基地のチェストは同じチームだけが開けられる。置いたブロックしか壊せない。',
   '水: バケツで置くと水源になり、横に7マスまで流れ、下が空いていれば落ちる。水源を取ると引いていく。水源2つの間は水源になる（無限水源）。汲めるのは水源だけ。',
   '建材: ハーフ（横3つ）・階段（6個）・塀（2段）・柵・扉・跳ね上げ戸・柵の門・はしご・板ガラス・鉄格子。扉などは右クリックで開け閉め（何か持っていても開く。置きたい時はスニーク）。ハーフと階段の半段は歩くだけで登れる。',
   'かまど: 中身はかまどに残り、閉じても誰もいなくても焼け続ける。',
@@ -3082,6 +3087,8 @@ function bwStarter() {   // 木の剣が無ければ渡す。防具の耐久を�
 function bwGo(pos) { P.x = pos[0]; P.y = pos[1]; P.z = pos[2]; P.vx = P.vy = P.vz = 0; P.land = 0; P.kbx = P.kbz = 0; }
 function bwClear(keepArmor) { for (let i = 0; i < slots.length; i++) if (!(keepArmor && i >= 36 && i < 40)) slots[i] = null; held = null; refreshUI(); }
 function bwDeath(cause) {   // 倒れた: 防具以外を失って待合室へ。復活できるかはサーバーが返す
+  if (invOpen) closeInv();   // 開いていたチェストの中身まで消さないように先に閉じる
+  if (shopOpen) closeShop();
   bwClear(true); P.hp = 20; P.st = 20; P.tired = false;
   bwGo(BW_LOBBY); bwRespawnAt = 0;
   send({ t: 'bwdie', cause: cause || '' });
@@ -3091,9 +3098,9 @@ function updateBw() {
   if (!bwMode) return;
   const now = performance.now(), dt = Math.min(0.1, (now - bwLast) / 1000); bwLast = now;
   if (bwRespawnAt && now >= bwRespawnAt) { bwRespawnAt = 0; if (bwTeam >= 0 && !bwOut) { bwGo(BW_SPAWN[bwTeam]); bwStarter(); toast('復活した'); } }
-  if (bwPlaying() && bwUp().heal && P.hp < 20 && Math.hypot(P.x - BW_SPAWN[bwTeam][0], P.z - BW_SPAWN[bwTeam][2]) < 15) {   // 回復の泉: 自分の基地にいると毎秒1回復
+  if (bwPlaying() && bwUp().heal && P.hp < 20 && Math.hypot(P.x - BW_SPAWN[bwTeam][0], P.z - BW_SPAWN[bwTeam][2]) < 15) {   // 回復の泉: 自分の基地にいると2.5秒ごとに1回復
     bwHealT += dt;
-    if (bwHealT >= 1) { bwHealT = 0; P.hp++; drawStats(); }
+    if (bwHealT >= 2.5) { bwHealT = 0; P.hp++; drawStats(); }
   }
   const el = $('bwhud');
   el.style.display = 'block';
@@ -3119,7 +3126,8 @@ function updateBw() {
 // 商人の品ぞろえ: [アイテム, 個数, 払う物, 値段]。'a2' などは防具一式（数字は素材。倒れても残る）
 const SHOP = [
   ['ブロック', [[WOOL, 16, IRON_INGOT, 4], [PLANKS, 16, IRON_INGOT, 10], [STONE_BRICK, 16, IRON_INGOT, 16], [GLASS, 8, IRON_INGOT, 8], [DEEPSTONE, 12, GOLD_INGOT, 4], [RUIN_BRICK, 4, DARK_INGOT, 2], [LADDER, 8, IRON_INGOT, 4], [BID(BIDOF(PLANKS), 10), 8, IRON_INGOT, 8], [LAMP, 4, GOLD_INGOT, 2]]],
-  ['剣', [[toolId(1, 3), 1, IRON_INGOT, 10], [toolId(2, 3), 1, GOLD_INGOT, 7], [toolId(4, 3), 1, DIAMOND, 3], [toolId(5, 3), 1, DARK_INGOT, 4], [toolId(6, 3), 1, EMBER, 3], [toolId(7, 3), 1, VOID_GEM, 3], [KB_STICK, 1, GOLD_INGOT, 5]]],
+  ['剣', [[toolId(1, 3), 1, IRON_INGOT, 10], [toolId(2, 3), 1, GOLD_INGOT, 7], [toolId(4, 3), 1, DIAMOND, 3], [toolId(5, 3), 1, DARK_INGOT, 4], [toolId(6, 3), 1, EMBER, 3], [toolId(7, 3), 1, VOID_GEM, 3]]],
+  ['バット', [[KB_STICK, 1, GOLD_INGOT, 4], [HOMERUN_BAT, 1, DIAMOND, 2]]],
   ['特別な武器', [[EMBER_SWORD, 1, EMBER, 6], [ERUPT_HAMMER, 1, EMBER, 5], [FIRE_STAFF, 1, EMBER, 4], [EMBER_BOW, 1, EMBER, 4], [VOID_BLADE, 1, VOID_GEM, 4], [THUNDER_STAFF, 1, VOID_GEM, 5], [VOID_STAFF, 1, VOID_GEM, 3]]],
   ['防具一式（倒れても残る）', [['a2', 1, GOLD_INGOT, 12], ['a4', 1, DIAMOND, 6], ['a5', 1, DARK_INGOT, 8], ['a6', 1, EMBER, 8], ['a7', 1, VOID_GEM, 8], [SHIELD, 1, GOLD_INGOT, 4]]],
   ['道具', [[toolId(0, 0), 1, IRON_INGOT, 10], [toolId(2, 0), 1, GOLD_INGOT, 3], [toolId(4, 0), 1, DIAMOND, 2], [toolId(1, 1), 1, IRON_INGOT, 10], [toolId(2, 1), 1, GOLD_INGOT, 3], [SHEARS, 1, IRON_INGOT, 20]]],
@@ -3129,10 +3137,10 @@ const SHOP = [
 ];
 // 鍛冶屋のチーム強化: [種類, 名前, 説明, 見本のアイコン, 払う物, 段階ごとの値段]
 const UPSHOP = [
-  ['forge', '資源の強化', '基地の鉄と金が速く湧く', IRON_BLOCK, DIAMOND, [2, 4, 6]],
+  ['forge', '資源の強化', '鉄と金が速く湧く\nLv3 ダイヤも湧く / Lv5 紅炎と虚晶も', IRON_BLOCK, DIAMOND, [2, 4, 6, 8, 12]],
   ['sharp', '鋭い刃', 'チーム全員の攻撃力 +2', toolId(4, 3), DIAMOND, [4]],
   ['prot', '守りの加護', 'チーム全員のダメージを減らす', armorId(4, 1), DARK_INGOT, [3, 6]],
-  ['heal', '回復の泉', '自分の基地にいると回復する', GOLDEN_APPLE, DARK_INGOT, [3]],
+  ['heal', '回復の泉', '自分の基地にいると少しずつ回復', GOLDEN_APPLE, DARK_INGOT, [5]],
 ];
 let shopOpen = false, shopKind = 'item';
 const countOf = b => INV_ORDER.reduce((a, i) => a + (slots[i] && slots[i].b === b ? slots[i].n : 0), 0);
@@ -3427,7 +3435,7 @@ const NET = {
       if (MOBS[mb.kind].blink) { mb.angry = true; mb.blinkT = 1; blinkMob(mb, mb.x, mb.y, mb.z, 5, 9); }   // カスミ: 殴られると怒って、いったん遠くへ飛ぶ
     }
   },
-  hurt(m) { hurtMe(m.dmg, m.kx, m.kz, m.cause, m.pierce || 0); },
+  hurt(m) { const inv = P.inv > 0; hurtMe(m.dmg, m.kx, m.kz, m.cause, m.pierce || 0); if (m.ky && !inv) P.vy = m.ky; },   // ky: バットで打ち上げられた
   arrow(m) { arrows.push({ x: m.x, y: m.y, z: m.z, vx: m.vx, vy: m.vy, vz: m.vz, dmg: 0, mob: 0, kind: m.k || 0, mine: false, age: 0, stuck: 0 }); },   // 他の人・他の人が動かすモブの矢（見た目だけ）
   wantspawn(m) { pickSpawn(m.kind); },
   chat(m) { addChat(m.name, m.text); },
@@ -3829,8 +3837,8 @@ function attack() {
     const mb = mobs.get(hit);
     if (mb.kind === 'sheep') { if (!mb.sheared) { mb.sheared = true; send({ t: 'shear', id: hit }); useTool(); } return true; }
   }
-  const tool = heldTool(), dmg = (tool ? tool.dmg : 1) + (bwUp().sharp ? 2 : 0), l = Math.hypot(d[0], d[2]) || 1, kb = 6 * (tool && tool.kb || 1);   // ベッドウォーズの「鋭い刃」: +2
-  send({ t: isMob ? 'mhit' : 'hit', id: hit, dmg, kx: d[0] / l * kb, kz: d[2] / l * kb, burn: fullSet(6) || (tool && tool.burn) ? 1 : 0 });   // 紅炎の全身・紅炎の大剣: 殴った相手が燃える
+  const tool = heldTool(), dmg = (tool ? tool.dmg : 1) + (bwUp().sharp ? 2 : 0), l = Math.hypot(d[0], d[2]) || 1, kb = tool && tool.kb || 6;   // ベッドウォーズの「鋭い刃」: +2
+  send({ t: isMob ? 'mhit' : 'hit', id: hit, dmg, kx: d[0] / l * kb, kz: d[2] / l * kb, ky: tool && tool.ky || 0, burn: fullSet(6) || (tool && tool.burn) ? 1 : 0 });   // 紅炎の全身・紅炎の大剣: 殴った相手が燃える
   if (tool) useTool();
   return true;
 }

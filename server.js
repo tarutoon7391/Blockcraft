@@ -25,7 +25,7 @@ for (let b = 34; b <= CAKE0; b++) ITEM_IDS.add(b);
 ITEM_IDS.add(BOMB);   // 爆薬
 ITEM_IDS.add(BEDROCK);
 for (let b = 61; b <= MAX_BLOCK; b++) ITEM_IDS.add(b);   // 地底のブロック
-for (let i = 150; i <= 166; i++) ITEM_IDS.add(i);   // 154=おかかっぱの核 155〜160=特別装備        // 灯晶・黒鉄インゴット・紅炎・虚晶
+for (let i = 150; i <= 167; i++) ITEM_IDS.add(i);   // 154=おかかっぱの核 155〜160=特別装備        // 灯晶・黒鉄インゴット・紅炎・虚晶
 for (let i = 130; i <= 149; i++) ITEM_IDS.add(i);                                                               // 時計・ハサミ・バケツ・リンゴ・盾・卵・にんじん・じゃがいも・糸・羽・骨・骨粉・矢・弓
 for (let tier = 2; tier < 8; tier++) for (let part = 0; part < 4; part++) ITEM_IDS.add(300 + tier * 10 + part);   // 防具
 const validBlock = b => Number.isInteger(b) && ((b >= 0 && b <= MAX_BLOCK && b !== CORE) || (b >= 1000 && b < 1809));   // 1801〜1808: 流れる水   // 1000〜: 階段・ハーフ・扉などの形のあるブロック   // 岩盤(9)は爆破で手に入れて置ける   // 水(5)はバケツで置ける
@@ -176,7 +176,7 @@ const MOB_DEF = {
 const ANIMALS = ['pig', 'cow', 'chicken', 'sheep'];
 const isNight = () => tod > 0.76 || tod < 0.24;
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
-const clampK = v => num(v) ? Math.max(-16, Math.min(16, v)) : 0;
+const clampK = v => num(v) ? Math.max(-90, Math.min(90, v)) : 0;   // ホームランバットが80
 
 const sendTo = (ws, o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
 // ---------- 世界（ディメンション） ----------
@@ -266,6 +266,7 @@ function arenaBlock(x, y, z) {
   for (const [dx, dz] of BW_DIRS) {
     const cx = dx * 96, cz = dz * 96;
     if (y === 31 && x === cx + dx * 9 && z === cz + dz * 9) return 35;   // ベッド（外側）
+    if (y === 31 && x === cx + dx * 4 + dz * 4 && z === cz + dz * 4 + dx * 4) return 45;   // チームのチェスト（同じチームだけ開けられる）
     let b = isl(cx, cz, 14, 1);          // 基地
     if (b >= 0) return y === 30 && x === cx - dx * 6 && z === cz - dz * 6 ? 36 : b;   // 鉄ブロックの所に鉄と金が湧く
     b = isl(dx * 50, dz * 50, 7, 62);    // 中継の島（黒鉄）
@@ -281,6 +282,7 @@ function arenaBlock(x, y, z) {
 }
 
 const BW_BED = BW_DIRS.map(([dx, dz]) => [dx * 105, 31, dz * 105]);
+const BW_CHEST = BW_DIRS.map(([dx, dz]) => [dx * 100 + dz * 4, 31, dz * 100 + dx * 4]);   // 基地のチェスト（arenaBlock と同じ場所）
 const bw = { st: 'wait', cd: 0, beds: [false, false, false, false], win: -1, up: [{}, {}, {}, {}] };
 const bwPlayers = () => [...players.values()].filter(q => q.bw);
 const bwHost = () => { let h = null; for (const q of bwPlayers()) if (!h || q.id < h.id) h = q; return h; };   // 一番先に入った人
@@ -289,6 +291,8 @@ const bwAllReady = () => { const ps = bwPlayers(), h = bwHost(); return ps.lengt
 const BW_GENS = [];
 BW_DIRS.forEach(([dx, dz], t) => {
   BW_GENS.push({ b: 102, x: dx * 90 + 0.5, z: dz * 90 + 0.5, every: 1.5, cap: 48, team: t }, { b: 103, x: dx * 90 + 0.5, z: dz * 90 + 0.5, every: 8, cap: 16, team: t });
+  // 資源の強化 Lv3 でダイヤ、Lv5 で紅炎と虚晶も基地に湧く（min: 必要な段階）
+  BW_GENS.push({ b: 104, x: dx * 90 + 0.5, z: dz * 90 + 0.5, every: 30, cap: 3, team: t, min: 3 }, { b: 152, x: dx * 90 + 0.5, z: dz * 90 + 0.5, every: 45, cap: 2, team: t, min: 5 }, { b: 153, x: dx * 90 + 0.5, z: dz * 90 + 0.5, every: 60, cap: 2, team: t, min: 5 });
   BW_GENS.push({ b: 151, x: dx * 50 + 0.5, z: dz * 50 + 0.5, every: 20, cap: 4 });
 });
 for (const sx of [-1, 1]) for (const sz of [-1, 1]) BW_GENS.push({ b: 104, x: sx * 52 + 0.5, z: sz * 52 + 0.5, every: 25, cap: 4 });
@@ -369,7 +373,9 @@ setInterval(() => {   // 試合の進行（0.5秒ごと）
     for (const q of ps) if (q.bw.team >= 0) total[q.bw.team]++;
     for (const g of BW_GENS) {   // 資源を湧かせる（近くに上限以上たまっていたら止める。人のいないチームの基地は止める）
       if (g.team !== undefined && !total[g.team]) continue;
-      g.acc += 0.5 * (g.team !== undefined ? 1 + 0.5 * (bw.up[g.team].forge || 0) : 1);
+      const fl = g.team !== undefined ? bw.up[g.team].forge || 0 : 0;
+      if (g.min && fl < g.min) continue;
+      g.acc += 0.5 * (g.team !== undefined && !g.min ? [1, 1.5, 2, 2, 2.5, 2.5][fl] : 1);   // 鉄と金: Lv1 1.5倍、Lv2 2倍、Lv4 2.5倍
       if (g.acc < g.every) continue;
       g.acc = 0;
       let n = 0;
@@ -472,7 +478,9 @@ const handlers = {
     if (![x, y, z].every(Number.isInteger)) return;
     const key = kOf(x, y, z);
     const ruin = !edits.has(key) && isRuinChest(curDim, x, y, z);   // まだ誰も触っていない遺跡のチェスト
-    if ((edits.get(key) !== CHEST && !ruin) || (p.x - x) ** 2 + (p.z - z) ** 2 > 100) return;
+    const bwc = curDim === BW_DIM && !edits.has(key) ? BW_CHEST.findIndex(c => c[0] === x && c[1] === y && c[2] === z) : -1;   // ベッドウォーズの基地のチェスト
+    if (bwc >= 0 && (!p.bw || bw.st !== 'play' || p.bw.out || p.bw.team !== bwc)) { sendTo(p.ws, { t: 'bwmsg', text: bwc === (p.bw && p.bw.team) ? '今は開けられない' : BW_TEAMS[bwc] + 'チームのチェストは開けられない' }); return; }
+    if ((edits.get(key) !== CHEST && !ruin && bwc < 0) || (p.x - x) ** 2 + (p.z - z) ** 2 > 100) return;
     let ch = chests.get(key);
     if (!ch) { ch = { slots: ruin ? ruinLoot() : Array(27).fill(null), user: 0 }; chests.set(key, ch); dirty = true; }
     if (ch.user && ch.user !== p.id && players.has(ch.user)) { sendTo(p.ws, { t: 'cbusy' }); return; }
@@ -574,7 +582,7 @@ const handlers = {
     if (p.bw && !bwCanHit(p, players.get(m.id))) return;   // ベッドウォーズ: 同じチーム・試合の外・脱落した人は殴れない
     const q = players.get(m.id);
     if (!q || q === p || q.dim !== p.dim || !num(m.dmg) || dist2(p, q) > (m.ranged ? 60 * 60 : 36)) return;   // ranged: 矢
-    sendTo(q.ws, { t: 'hurt', dmg: Math.max(1, Math.min(12, Math.floor(m.dmg))), kx: clampK(m.kx), kz: clampK(m.kz), cause: p.name });
+    sendTo(q.ws, { t: 'hurt', dmg: Math.max(1, Math.min(12, Math.floor(m.dmg))), kx: clampK(m.kx), kz: clampK(m.kz), ky: num(m.ky) ? Math.max(0, Math.min(14, m.ky)) : 0, cause: p.name });
     if (m.burn && (p.eq === '6666' || p.held === 155) && !m.ranged) { q.burn = 3; q.burnBy = p.name; }   // 紅炎の全身で殴られた: 3秒燃える
   },
   // モブを殴った → 体力はサーバーが持つ
@@ -653,7 +661,7 @@ const handlers = {
     q.bw.pick = m.team; bwSend();
   },
   bwup(p, m) {   // チーム強化を買った（支払いはブラウザ側）
-    const MAX = { forge: 3, sharp: 1, prot: 2, heal: 1 }, NM = { forge: '資源の強化', sharp: '鋭い刃', prot: '守りの加護', heal: '回復の泉' };
+    const MAX = { forge: 5, sharp: 1, prot: 2, heal: 1 }, NM = { forge: '資源の強化', sharp: '鋭い刃', prot: '守りの加護', heal: '回復の泉' };
     if (!p.bw || bw.st !== 'play' || p.bw.team < 0 || p.bw.out || !MAX[m.k]) return;
     const up = bw.up[p.bw.team], lv = up[m.k] || 0;
     if (lv >= MAX[m.k]) return;
