@@ -143,6 +143,7 @@ Enter チャット / 作業台・かまどは右クリックで開く
   <h1>BlockCraft</h1>
   <input id="name" maxlength="16" placeholder="名前">
   <div style="display:flex;gap:10px"><button id="go">ワールドに入る</button><button id="bwgo">ベッドウォーズ</button></div>
+  <label style="display:flex;align-items:center;gap:8px;font-size:13px">マウス感度 <input id="sens" type="range" min="0.2" max="3" step="0.1" value="1" style="width:160px"> <span id="sensv">1.0</span>（ゲーム中は - と ^ キー）</label>
   <p>WASD 移動 ・ マウス 視点 ・ Space ジャンプ ・ W 2回押しでダッシュ ・ Shift スニーク<br>左クリック長押し 破壊 ・ 右クリック 設置 ・ E インベントリ ・ Q 捨てる<br>左クリックで人やモブを攻撃 ・ 食べ物を持って右クリックで食べる<br>Enter チャット ・ スマホ: 左でスティック移動、右で視点</p>
 </div>
 <div id="bwhud"></div>
@@ -2733,6 +2734,7 @@ for (const text of ['ツールは板材を 丸石・鉄インゴット・金イ�
   'ブロック（鉄・金・ダイヤ・石炭）は、1個置くと9個に戻せる。',
   'かまど追加分: 砂→ガラス / 粘土→レンガ / じゃがいも→焼きじゃがいも。苗木とリンゴは葉を壊すと時々落ちる。羊毛は羊から。',
   '弓: 矢を持って右クリック長押しで引き、離すと撃つ。糸はクモ、骨と矢はスケルトン、羽は鶏から。骨粉は作物と苗木を一気に育てる。',
+  'マウス感度: スタート画面のスライダー、またはゲーム中に - と ^ キー（0.2〜3.0）。',
   'ベッドウォーズ: スタート画面の「ベッドウォーズ」から入る。待合室で R を押して準備完了にし、最初に入った人（ホスト）が T でチーム分け、G で開始する。最大4チームに分かれ、相手のベッドを壊して全員倒せば勝ち。ベッドがある間は倒れても5秒で復活。基地に鉄と金、途中の島に黒鉄、斜めの島にダイヤ、外側の斜めの島に月銀、真ん中の島に虚晶と紅炎、真ん中の周りの浮島に天晶が湧く。緑の服の商人で買い物、紺の服の鍛冶屋でチーム強化。基地のチェストは同じチームだけが開けられる。置いたブロックしか壊せない。',
   '水: バケツで置くと水源になり、横に7マスまで流れ、下が空いていれば落ちる。水源を取ると引いていく。水源2つの間は水源になる（無限水源）。汲めるのは水源だけ。',
   '建材: ハーフ（横3つ）・階段（6個）・塀（2段）・柵・扉・跳ね上げ戸・柵の門・はしご・板ガラス・鉄格子。扉などは右クリックで開け閉め（何か持っていても開く。置きたい時はスニーク）。ハーフと階段の半段は歩くだけで登れる。',
@@ -2930,6 +2932,15 @@ function enter() {
 goBtn.addEventListener('click', () => { bwMode = false; enter(); });
 $('bwgo').addEventListener('click', () => { bwMode = true; enter(); });
 nameIn.addEventListener('keydown', e => { if (e.code === 'Enter' && !e.isComposing) enter(); });
+// マウス感度（1.0 が標準。0.2〜3.0）。このブラウザに覚えておく
+let sens = 1;
+function setSens(v) {
+  sens = Math.round(Math.max(0.2, Math.min(3, v)) * 10) / 10;
+  $('sens').value = sens; $('sensv').textContent = sens.toFixed(1);
+  try { localStorage.setItem('blockcraft-sens', sens); } catch (e) {}
+}
+try { const v = parseFloat(localStorage.getItem('blockcraft-sens')); if (v > 0) setSens(v); } catch (e) {}
+$('sens').addEventListener('input', e => setSens(+e.target.value));
 canvas.addEventListener('mousedown', e => {
   if (!locked()) { const resume = wantLock && active() && 'pointerLockElement' in document; lock(); if (resume) return; }   // 視点操作に戻すだけのクリックでは何もしない
   if (e.button === 0) { mouse.l = true; noBreak = active() && attack(); }   // 何かを殴ったら、離すまでブロックは壊さない
@@ -2939,7 +2950,7 @@ addEventListener('mouseup', e => { if (e.button === 0) { mouse.l = false; noBrea
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => {
   if (invOpen || !(locked() || mouse.l || mouse.r)) return;
-  look(e.movementX || 0, e.movementY || 0, 0.0025);
+  look(e.movementX || 0, e.movementY || 0, 0.0025 * sens);
 });
 function look(dx, dy, s) {
   P.yaw -= dx * s;
@@ -2977,6 +2988,7 @@ addEventListener('keydown', e => {
     if (now - lastW < 300) P.sprint = true;
     lastW = now;
   }
+  if (e.code === 'Minus' || e.code === 'Equal') { setSens(sens + (e.code === 'Minus' ? -0.1 : 0.1)); toast('マウス感度 ' + sens.toFixed(1)); }   // - と ^（= の位置）で感度
   if (e.code === 'BracketLeft') fov = Math.max(40, fov - 2);
   if (e.code === 'BracketRight') fov = Math.min(100, fov + 2);
   if (e.code === 'KeyQ') dropOne();
